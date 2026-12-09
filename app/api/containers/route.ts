@@ -7,6 +7,7 @@ import ContainersService, {
 import { createContainerDtoSchema } from "./dto/create-container.dto";
 import { updateContainerDtoSchema } from "./dto/update-container.dto";
 import { containerActionDtoSchema } from "./dto/container-action.dto";
+import { CrossExerciseError } from "../exercises/exercise.errors";
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -65,7 +66,7 @@ export async function PATCH(request: NextRequest) {
     const container = await ContainersService.update(updateContainer.data);
     return NextResponse.json(container);
   } catch (err) {
-    if (err instanceof ContainerUpdateError) {
+    if (err instanceof ContainerUpdateError || err instanceof CrossExerciseError) {
       return NextResponse.json({ message: err.message }, { status: 409 });
     }
     if (err instanceof Error && err.message === "Not found") {

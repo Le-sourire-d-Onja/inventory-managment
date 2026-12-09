@@ -4,8 +4,13 @@ import { CreateContainerDto } from "./dto/create-container.dto";
 import { UpdateContainerDto } from "./dto/update-container.dto";
 import { ContainerActionDto } from "./dto/container-action.dto";
 import ArticleTypesService from "../article-types/article-types.service";
+import ExercisesService from "../exercises/exercises.service";
+import { CrossExerciseError } from "../exercises/exercise.errors";
 import { containerInclude } from "./entity/container.entity";
 import { ArticleTypeDto } from "../article-types/dto/article-types.dto";
+
+/** Minimal Exercise shape needed by the per-exercise numbering. */
+export type ExerciseRef = { id: string; label: string };
 
 /**
  * Raised when a Container transition is not allowed from its current state
@@ -35,48 +40,54 @@ export class ContainerUpdateError extends Error {
 
 export default class ContainersService {
   /**
-   * This function returns the next container number for the current year
-   * from the database
+   * Formats a Container id from its Exercise label and its sequence number.
+   * The prefix is the last two digits of the Exercise label, not the calendar
+   * year: a 2027 Container entered in December 2026 still starts with `27`.
    *
-   * @returns The next container number
+   * format: EENbContainer
    */
-  static async findNextContainerNumber() {
-    const yearPrefix = String(new Date().getFullYear() % 100);
-
-    // Container ids are formatted `YYNNNN`: the year prefix identifies the
-    // current year's containers regardless of which Demand they are attached
-    // to. Filtering instead on the Demand's creation year would hide a
-    // current-year container still attached to an older Demand, and the next
-    // number would then collide with it.
-    const containers = await prisma.container.findMany({
-      where: { id: { startsWith: yearPrefix } },
-      select: { id: true },
-    });
-
-    if (containers.length === 0) {
-      return 1;
-    }
-
-    const lastNumber = containers.reduce((max, container) => {
-      const number = parseInt(container.id.substring(yearPrefix.length), 10);
-      return Number.isNaN(number) ? max : Math.max(max, number);
-    }, 0);
-
-    return lastNumber + 1;
+  static formatContainerID(exerciseLabel: string, nbContainers: number) {
+    return `${exerciseLabel.slice(-2)}${String(nbContainers).padStart(4, "0")}`;
   }
 
   /**
-   * This function format the id of a container from the number
-   * of container in the database
+   * Returns the next `count` Container ids for an Exercise.
    *
-   * format: YYNbContainer
-   *
-   * @param nbContainers The number of container in the database
-   * @returns the formatted id
+   * The sequence restarts for each Exercise: it is computed only from that
+   * Exercise's ids. Ids must nevertheless stay globally unique, so a candidate
+   * already used by another Exercise sharing the same two-digit prefix is
+   * skipped.
    */
-  static formatContainerID(nbContainers: number) {
-    const year = new Date().getFullYear() % 100;
-    return `${year}${String(nbContainers).padStart(4, "0")}`;
+  static async nextContainerIDs(
+    exercise: ExerciseRef,
+    count = 1,
+  ): Promise<string[]> {
+    const prefix = exercise.label.slice(-2);
+    const containers = await prisma.container.findMany({
+      where: { id: { startsWith: prefix } },
+      select: { id: true, exercise_id: true },
+    });
+
+    const used = new Set(containers.map((container) => container.id));
+    let sequence = containers
+      .filter((container) => container.exercise_id === exercise.id)
+      .reduce((max, container) => {
+        const number = parseInt(container.id.substring(prefix.length), 10);
+        return Number.isNaN(number) ? max : Math.max(max, number);
+      }, 0);
+
+    const ids: string[] = [];
+    while (ids.length < count) {
+      sequence += 1;
+      const candidate = ContainersService.formatContainerID(
+        exercise.label,
+        sequence,
+      );
+      if (used.has(candidate)) continue;
+      used.add(candidate);
+      ids.push(candidate);
+    }
+    return ids;
   }
 
   /**
@@ -186,18 +197,20 @@ export default class ContainersService {
    */
   static async create(data: CreateContainerDto): Promise<ContainerDto> {
     const articleTypes = await ArticleTypesService.findAll();
+    const exercise = await ExercisesService.findCurrent();
 
-    const nextNumber = await ContainersService.findNextContainerNumber();
+    const [id] = await ContainersService.nextContainerIDs(exercise);
 
     const [weight, volume, value] = ContainersService.findContainerWeightVolumeAndValue(articleTypes, data.contents);
 
     const container = await prisma.container.create({
       data: {
-        id: ContainersService.formatContainerID(nextNumber),
+        id,
         weight: weight ?? 0,
         volume: volume ?? 0,
         value: value ?? 0,
         packaging: data.packaging,
+        exercise: { connect: { id: exercise.id } },
         contents: {
           create: data.contents.map((content) => ({
             type: {
@@ -224,6 +237,22 @@ export default class ContainersService {
       where: { id: data.id },
     });
     if (!existing) throw new Error("Not found");
+
+    // A Container may only join a Demand of its own Exercise. Its Exercise is
+    // fixed for life, so this is checked against the stored row, never against
+    // anything supplied by the caller.
+    if (data.demand_id) {
+      const targetDemand = await prisma.demand.findUnique({
+        where: { id: data.demand_id },
+        select: { exercise_id: true },
+      });
+      if (!targetDemand) throw new Error("Not found");
+      if (targetDemand.exercise_id !== existing.exercise_id) {
+        throw new CrossExerciseError(
+          "Impossible de rattacher un contenant à une demande d'un autre exercice",
+        );
+      }
+    }
 
     // The demand link of a dated Container is part of the act: it may only
     // change after an explicit cancellation, never through a generic edit.
