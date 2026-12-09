@@ -87,3 +87,20 @@ La quantité d'un Type d'article disponible, c'est-à-dire non encore rattachée
 un Contenant attribué. À distinguer du **Stock empoté** : la somme des Contenus
 des Contenants au statut Empoté, qui ne fait donc plus partie du Stock au sens
 ci-dessus.
+
+**Exercice**:
+Une période de gestion annuelle identifiée par une année (ex. `2027`), à laquelle
+sont rattachés les **Donations**, **Demandes** et **Contenants**. Les
+**Associations** et **Types d'article** sont communs à tous les Exercices.
+_Avoid_: campagne, saison ; « année » seule, qui peut désigner l'année calendaire.
+
+**Exercice courant**:
+L'Exercice du libellé le plus élevé ; c'est celui affiché par défaut. Un Exercice
+antérieur reste consultable et modifiable, mais ne redevient jamais courant.
+_Avoid_: année en cours, année active.
+
+**Passage à l'exercice suivant**:
+L'action qui crée l'Exercice dont le libellé suit celui du courant et le rend
+courant. Elle ne déplace aucune donnée : le reliquat reste dans l'Exercice
+précédent.
+_Avoid_: clôture, clôture annuelle, archivage.
