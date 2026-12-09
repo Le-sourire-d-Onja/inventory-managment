@@ -21,8 +21,11 @@ export function jsonRequest(url: string, method: string, body: unknown): NextReq
 export async function stockQuantityOf(
   typeId: string,
   mode: "stock" | "container" = "stock",
+  exercise?: string,
 ): Promise<number> {
-  const response = await getStocks(new NextRequest(`http://localhost/api/stocks?type=${mode}`));
+  const url = new URL(`http://localhost/api/stocks?type=${mode}`);
+  if (exercise) url.searchParams.set("exercise", exercise);
+  const response = await getStocks(new NextRequest(url));
   const body = (await response.json()) as { type: { id: string }; quantity: number }[];
   return body.find((stock) => stock.type.id === typeId)?.quantity ?? 0;
 }

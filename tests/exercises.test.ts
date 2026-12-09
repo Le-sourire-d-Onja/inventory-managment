@@ -1,8 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
 import * as exercisesRoute from "@/app/api/exercises/route";
 import * as nextExerciseRoute from "@/app/api/exercises/next/route";
+import * as exerciseSummaryRoute from "@/app/api/exercises/summary/route";
+import { PackagingType } from "@/lib/generated/prisma";
 import { prisma } from "@/app/api/prisma";
-import { createExercise, resetDatabase } from "./helpers/db";
+import {
+  createContainer,
+  createDemand,
+  createDonationWithArticle,
+  createExercise,
+  resetDatabase,
+  seed,
+} from "./helpers/db";
 import { jsonRequest } from "./helpers/http";
 
 const NEXT_EXERCISE_URL = "http://localhost/api/exercises/next";
@@ -13,6 +23,12 @@ function listExercises() {
 
 function createNextExercise(expected: string) {
   return nextExerciseRoute.POST(jsonRequest(NEXT_EXERCISE_URL, "POST", { expected }));
+}
+
+function getSummary(exercise?: string) {
+  const url = new URL("http://localhost/api/exercises/summary");
+  if (exercise) url.searchParams.set("exercise", exercise);
+  return exerciseSummaryRoute.GET(new NextRequest(url.toString()));
 }
 
 describe("GET /api/exercises", () => {
@@ -108,5 +124,95 @@ describe("POST /api/exercises/next", () => {
     expect(listRoutes.PATCH).toBeUndefined();
     expect(nextRoutes.DELETE).toBeUndefined();
     expect(nextRoutes.PATCH).toBeUndefined();
+  });
+});
+
+
+describe("GET /api/exercises/summary", () => {
+  beforeEach(async () => {
+    await resetDatabase();
+  });
+
+  it("counts the undistributed containers and the remaining stock of the exercise", async () => {
+    const { articleType, association } = await seed();
+    const exercise2026 = await prisma.exercise.findUniqueOrThrow({
+      where: { label: "2026" },
+    });
+    await createDonationWithArticle(articleType.id, 100, {
+      exercise_id: exercise2026.id,
+    });
+
+    const assigned = await createDemand(association.id, {
+      exercise_id: exercise2026.id,
+    });
+    await createContainer({
+      packaging: PackagingType.CARDBOARD,
+      exercise_id: exercise2026.id,
+      demand: { connect: { id: assigned.id } },
+      contents: { create: [{ type_id: articleType.id, quantity: 10 }] },
+    });
+
+    const empote = await createDemand(association.id, {
+      exercise_id: exercise2026.id,
+    });
+    await createContainer({
+      packaging: PackagingType.CARDBOARD,
+      exercise_id: exercise2026.id,
+      demand: { connect: { id: empote.id } },
+      containerized_at: new Date(),
+      contents: { create: [{ type_id: articleType.id, quantity: 20 }] },
+    });
+
+    const distributed = await createDemand(association.id, {
+      exercise_id: exercise2026.id,
+    });
+    await createContainer({
+      packaging: PackagingType.CARDBOARD,
+      exercise_id: exercise2026.id,
+      demand: { connect: { id: distributed.id } },
+      containerized_at: new Date(),
+      distributed_at: new Date(),
+      contents: { create: [{ type_id: articleType.id, quantity: 5 }] },
+    });
+
+    await createContainer({
+      packaging: PackagingType.CARDBOARD,
+      exercise_id: exercise2026.id,
+      contents: { create: [{ type_id: articleType.id, quantity: 7 }] },
+    });
+
+    const response = await getSummary("2026");
+    expect(response.status).toBe(200);
+    const body = await response.json();
+
+    expect(body.undistributedContainers).toEqual({
+      assigned: 1,
+      containerized: 1,
+      total: 2,
+    });
+    expect(body.remainingStock.totals.quantity).toBe(65);
+    expect(body.remainingStock.rows[0].type.id).toBe(articleType.id);
+  });
+
+  it("starts a new exercise with no leftover", async () => {
+    const { articleType } = await seed();
+    const exercise2026 = await prisma.exercise.findUniqueOrThrow({
+      where: { label: "2026" },
+    });
+    await createDonationWithArticle(articleType.id, 100, {
+      exercise_id: exercise2026.id,
+    });
+    await createExercise("2027");
+
+    const response = await getSummary("2027");
+    const body = await response.json();
+
+    expect(body.undistributedContainers.total).toBe(0);
+    expect(body.remainingStock.totals.quantity).toBe(0);
+  });
+
+  it("refuses an unknown exercise", async () => {
+    const response = await getSummary("2099");
+    expect(response.status).toBe(400);
   });
 });

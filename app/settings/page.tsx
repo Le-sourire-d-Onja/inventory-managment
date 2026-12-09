@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import type { ExerciseDto } from "@/app/api/exercises/dto/exercise.dto";
+import { formatEuro, formatVolume, formatWeight } from "@/lib/utils";
 import ConfirmModal from "@/components/confirm-modal";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,10 +21,76 @@ type ExercisesSnapshot = {
   exercises: ExerciseDto[];
 };
 
+type ExerciseSummary = {
+  undistributedContainers: {
+    assigned: number;
+    containerized: number;
+    total: number;
+  };
+  remainingStock: {
+    totals: {
+      quantity: number;
+      weight: number;
+      volume: number;
+      value: number;
+    };
+  };
+};
+
 /** The next label is always the current one plus one, never a guessed date. */
 function nextLabelOf(current: ExerciseDto | null): string {
   if (!current) return "—";
   return String(Number(current.label) + 1).padStart(4, "0");
+}
+
+function SummaryContent({
+  summary,
+  isLoading,
+}: {
+  summary: ExerciseSummary | null;
+  isLoading: boolean;
+}) {
+  if (isLoading) {
+    return <p className="text-muted-foreground text-sm">Chargement du récapitulatif…</p>;
+  }
+
+  if (!summary) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        Le récapitulatif de l&apos;exercice est indisponible.
+      </p>
+    );
+  }
+
+  const { assigned, containerized, total } = summary.undistributedContainers;
+  const { quantity, weight, volume, value } = summary.remainingStock.totals;
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div className="space-y-1">
+        <p className="text-muted-foreground text-xs uppercase tracking-wide">
+          Contenants non distribués
+        </p>
+        <p className="text-2xl font-semibold tabular-nums">{total}</p>
+        <p className="text-muted-foreground text-sm">
+          {assigned} attribué{assigned > 1 ? "s" : ""} · {containerized} empoté
+          {containerized > 1 ? "s" : ""}
+        </p>
+      </div>
+      <div className="space-y-1">
+        <p className="text-muted-foreground text-xs uppercase tracking-wide">
+          Reliquat de stock
+        </p>
+        <p className="text-2xl font-semibold tabular-nums">
+          {formatWeight(quantity)} article{quantity > 1 ? "s" : ""}
+        </p>
+        <p className="text-muted-foreground text-sm">
+          {formatWeight(weight)} kg · {formatVolume(volume)} m³ ·{" "}
+          {formatEuro(value)}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 export default function Page() {
@@ -32,7 +99,9 @@ export default function Page() {
     current: null,
     exercises: [],
   });
+  const [summary, setSummary] = useState<ExerciseSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSummaryLoading, setIsSummaryLoading] = useState(true);
   const [isPending, setIsPending] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
@@ -50,9 +119,30 @@ export default function Page() {
     }
   }
 
+  async function retrieveSummary() {
+    setIsSummaryLoading(true);
+    try {
+      // The danger zone always describes the current Exercise, even when the
+      // user is consulting a past one in the rest of the application.
+      const response = await fetch("/api/exercises/summary");
+      if (!response.ok) throw new Error("Échec du chargement du récapitulatif");
+      setSummary((await response.json()) as ExerciseSummary);
+    } catch (error) {
+      console.log(error);
+      toast.error("Impossible de charger le récapitulatif de l'exercice");
+    } finally {
+      setIsSummaryLoading(false);
+    }
+  }
+
   useEffect(() => {
     retrieveExercises();
   }, []);
+
+  useEffect(() => {
+    if (!snapshot.current) return;
+    retrieveSummary();
+  }, [snapshot.current?.label]);
 
   async function passToNextExercise() {
     if (!snapshot.current) return;
@@ -71,10 +161,14 @@ export default function Page() {
         throw new Error(body?.message ?? "Impossible de passer à l'exercice suivant");
       }
 
-      const body = (await response.json()) as { current: ExerciseDto };
+      const body = (await response.json()) as ExercisesSnapshot;
+      const current = body.current;
+      if (!current) throw new Error("Exercice courant absent de la réponse");
       setIsConfirmOpen(false);
-      toast.success(`Exercice ${body.current.label} ouvert`);
-      router.push(`/settings?exercise=${body.current.label}`);
+      setSummary(null);
+      setSnapshot(body);
+      toast.success(`Exercice ${current.label} ouvert`);
+      router.push(`/settings?exercise=${current.label}`);
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -136,7 +230,8 @@ export default function Page() {
             reste dans l&apos;exercice précédent.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-6">
+          <SummaryContent summary={summary} isLoading={isSummaryLoading} />
           <Button
             variant="destructive"
             disabled={!snapshot.current || isPending}
@@ -155,7 +250,7 @@ export default function Page() {
         onConfirm={passToNextExercise}
         onCancel={() => setIsConfirmOpen(false)}
       >
-        <div className="space-y-2 text-sm">
+        <div className="space-y-4 text-sm">
           <p>
             L&apos;exercice{" "}
             <span className="font-semibold">{nextLabel}</span> va être créé et
@@ -165,6 +260,7 @@ export default function Page() {
             Les donations, demandes, contenants et stocks existants restent dans
             l&apos;exercice {snapshot.current?.label ?? "—"}.
           </p>
+          <SummaryContent summary={summary} isLoading={isSummaryLoading} />
         </div>
       </ConfirmModal>
     </div>

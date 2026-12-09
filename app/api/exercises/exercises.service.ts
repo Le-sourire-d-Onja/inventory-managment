@@ -1,4 +1,6 @@
 import { prisma } from "../prisma";
+import StocksService from "../stocks/stocks.service";
+import { StockDto } from "../stocks/dto/stock.dto";
 import { ExerciseDto } from "./dto/exercise.dto";
 import { UnknownExerciseError } from "./exercise.errors";
 
@@ -23,6 +25,24 @@ export type ExercisesSnapshot = {
 
 export type NextExerciseResult = ExercisesSnapshot & {
   created: ExerciseDto;
+};
+
+export type ExerciseSummary = {
+  exercise: ExerciseDto;
+  undistributedContainers: {
+    assigned: number;
+    containerized: number;
+    total: number;
+  };
+  remainingStock: {
+    rows: StockDto[];
+    totals: {
+      quantity: number;
+      weight: number;
+      volume: number;
+      value: number;
+    };
+  };
 };
 
 function sortNewestFirst(exercises: ExerciseDto[]): ExerciseDto[] {
@@ -77,6 +97,56 @@ export default class ExercisesService {
     const exercise = await prisma.exercise.findUnique({ where: { label } });
     if (!exercise) throw new UnknownExerciseError(label);
     return ExerciseDto.parse(exercise);
+  }
+
+  /**
+   * Summarises what stays behind when leaving an Exercise: the Containers that
+   * are attributed (Assigned or Empoté) but not distributed, and the Stock
+   * still available. Nothing is moved: the settings page only needs to show
+   * this snapshot before confirming the passage to the next Exercise.
+   */
+  static async summary(label?: string | null): Promise<ExerciseSummary> {
+    const exercise = await ExercisesService.resolve(label);
+
+    const [assigned, containerized, rows] = await Promise.all([
+      prisma.container.count({
+        where: {
+          exercise_id: exercise.id,
+          demand_id: { not: null },
+          containerized_at: null,
+          distributed_at: null,
+        },
+      }),
+      prisma.container.count({
+        where: {
+          exercise_id: exercise.id,
+          demand_id: { not: null },
+          containerized_at: { not: null },
+          distributed_at: null,
+        },
+      }),
+      StocksService.findAll("stock", exercise.id),
+    ]);
+
+    const totals = rows.reduce(
+      (accumulator, row) => ({
+        quantity: accumulator.quantity + row.quantity,
+        weight: accumulator.weight + row.weight,
+        volume: accumulator.volume + row.volume,
+        value: accumulator.value + row.value,
+      }),
+      { quantity: 0, weight: 0, volume: 0, value: 0 },
+    );
+
+    return {
+      exercise,
+      undistributedContainers: {
+        assigned,
+        containerized,
+        total: assigned + containerized,
+      },
+      remainingStock: { rows, totals },
+    };
   }
 
   /**
