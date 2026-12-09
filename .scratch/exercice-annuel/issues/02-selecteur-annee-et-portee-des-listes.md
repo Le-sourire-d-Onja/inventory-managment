@@ -4,16 +4,20 @@
 
 **Blocked by:** 01.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Le sélecteur est en haut de la barre latérale, liste les Exercices du plus récent au plus ancien et signale le courant.
-- [ ] L'Exercice courant est sélectionné par défaut quand aucun choix n'est présent.
-- [ ] La sélection est portée par le paramètre d'adresse `exercise`.
-- [ ] La navigation entre les pages conserve la sélection.
-- [ ] Une valeur absente vaut le courant ; une valeur inconnue retombe sur le courant côté interface.
-- [ ] L'API refuse un libellé inconnu avec une erreur claire.
-- [ ] Les listes de Donations, Demandes et Contenants, en scope complet comme en scope libre, sont filtrées côté serveur par l'Exercice demandé.
-- [ ] Les créations de Donation, Demande et Contenant utilisent l'Exercice sélectionné, courant par défaut.
-- [ ] Un Exercice antérieur reste entièrement modifiable : on peut y créer, modifier, distribuer et annuler.
-- [ ] Aucune option « toutes les années » n'existe.
-- [ ] Les tests couvrent le défaut, la sélection explicite, l'erreur sur libellé inconnu, chaque liste, le tag des créations et la modification d'un Exercice antérieur.
+- [x] Le sélecteur est en haut de la barre latérale, liste les Exercices du plus récent au plus ancien et signale le courant.
+- [x] L'Exercice courant est sélectionné par défaut quand aucun choix n'est présent.
+- [x] La sélection est portée par le paramètre d'adresse `exercise`.
+- [x] La navigation entre les pages conserve la sélection.
+- [x] Une valeur absente vaut le courant ; une valeur inconnue retombe sur le courant côté interface.
+- [x] L'API refuse un libellé inconnu avec une erreur claire.
+- [x] Les listes de Donations, Demandes et Contenants, en scope complet comme en scope libre, sont filtrées côté serveur par l'Exercice demandé.
+- [x] Les créations de Donation, Demande et Contenant utilisent l'Exercice sélectionné, courant par défaut.
+- [x] Un Exercice antérieur reste entièrement modifiable : on peut y créer, modifier, distribuer et annuler.
+- [x] Aucune option « toutes les années » n'existe.
+- [x] Les tests couvrent le défaut, la sélection explicite, l'erreur sur libellé inconnu, chaque liste, le tag des créations et la modification d'un Exercice antérieur.
+
+## Comments
+
+Résolu. `ExerciseProvider` porte la sélection dans `?exercise`, retombe sur le courant pour une valeur absente ou inconnue, et propage le paramètre à la navigation. Les listes Donations, Demandes, Contenants et Contenants libres sont filtrées côté serveur, et les écritures prennent l'exercice sélectionné. Commit : `0f4eec1`. Tests : `tests/exercise-scope.test.ts`, `tests/exercise-writes.test.ts`.

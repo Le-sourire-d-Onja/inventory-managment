@@ -1,6 +1,6 @@
 # Exercice annuel : séparer les saisons de gestion
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
