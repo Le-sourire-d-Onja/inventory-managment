@@ -20,6 +20,7 @@ import { StockDto } from "../api/stocks/dto/stock.dto";
 import { generatePdf } from "@/lib/pdf";
 import { ContainerDto } from "../api/containers/dto/container.dto";
 import { Trash2 } from "lucide-react";
+import { useExercise } from "@/components/exercise-provider";
 
 export enum Permission {
   READ,
@@ -39,6 +40,7 @@ type DemandModalProps = {
 
 export default function DemandModal(props: DemandModalProps) {
   const { data, stocks, associations, containers, open, onOpenChange, permission, refetch } = props;
+  const { withExercise, selected } = useExercise();
   const statusTxt = DemandDto.statusData(data?.status);
   const [file, setFile] = useState<File | null>(null);
   const [documentRemoved, setDocumentRemoved] = useState(false);
@@ -78,6 +80,7 @@ export default function DemandModal(props: DemandModalProps) {
       demand_id: data?.id ?? "",
       container_id: container.id ?? "",
       associationName: associations.find((association) => association.id === demand.association_id)?.name ?? "Inconnue",
+      exercise: selected ?? undefined,
       contents:
         container.contents?.map((content) => ({
           name: stocks.find((stock) => stock.type.id === content.type_id)?.type.name ?? "Inconnu",
@@ -98,7 +101,7 @@ export default function DemandModal(props: DemandModalProps) {
       formData.append("file", file);
     }
 
-    const response = await fetch("/api/demands", {
+    const response = await fetch(withExercise("/api/demands"), {
       method: data ? "PATCH" : "POST",
       body: formData,
     });

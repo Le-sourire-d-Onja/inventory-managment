@@ -11,6 +11,7 @@ import ConfirmModal from "@/components/confirm-modal";
 import ScanModal from "./scan-modal";
 import { Camera, Download, Plus } from "lucide-react";
 import { useDevices } from "@yudiel/react-qr-scanner";
+import { useExercise } from "@/components/exercise-provider";
 import { StockDto } from "../api/stocks/dto/stock.dto";
 import { useStateParam } from "@/lib/utils";
 import { generatePdf } from "@/lib/pdf";
@@ -34,10 +35,12 @@ export default function Page() {
   const selectedData = data.find((demand) => demand.id === selectedDataID) ?? null;
   const [modalPermission, setModalPermission] = useState<Permission>(Permission.READ);
   const devices = useDevices();
+  const { withExercise, isReady, selected } = useExercise();
 
   useEffect(() => {
+    if (!isReady) return;
     retrieveData();
-  }, []);
+  }, [isReady, selected]);
 
   useEffect(() => {
     if (!selectedDataID || opennedModal !== Modals.NONE) return;
@@ -46,7 +49,7 @@ export default function Page() {
 
   async function retrieveDemands() {
     setIsLoading(true);
-    fetch("/api/demands")
+    fetch(withExercise("/api/demands"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
@@ -61,7 +64,7 @@ export default function Page() {
 
   async function retrieveContainers() {
     setIsLoading(true);
-    fetch("/api/containers")
+    fetch(withExercise("/api/containers"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
@@ -74,7 +77,7 @@ export default function Page() {
 
   async function retrieveAssociations() {
     setIsLoading(true);
-    fetch("/api/associations")
+    fetch(withExercise("/api/associations"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
@@ -87,7 +90,7 @@ export default function Page() {
 
   async function retrieveStocks() {
     setIsLoading(true);
-    fetch("/api/stocks")
+    fetch(withExercise("/api/stocks"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
@@ -122,7 +125,7 @@ export default function Page() {
     if (!demand) {
       throw new Error("Demand not found");
     }
-    const labelInfos = DemandDto.toLabelInfos(demand);
+    const labelInfos = DemandDto.toLabelInfos(demand, selected ?? undefined);
     const pdfBase64 = await generatePdf(labelInfos);
     var link = document.createElement("a"); //Create <a>
     link.href = "data:application/pdf;base64," + pdfBase64; //Image Base64 Goes here
@@ -147,7 +150,7 @@ export default function Page() {
 
   async function onExport() {
     setIsLoading(true);
-    fetch("/api/demands/export")
+    fetch(withExercise("/api/demands/export"))
       .then((res) => {
         if (res.ok) return res.blob();
         throw res;

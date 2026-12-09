@@ -9,3 +9,16 @@ export class CrossExerciseError extends Error {
     this.name = "CrossExerciseError";
   }
 }
+
+/**
+ * Raised when a caller asks for an Exercise label that does not exist, or that
+ * is not a four-digit label. Routes map it to a 400 rather than silently
+ * falling back to the current Exercise: a direct API call should never mix
+ * years because of a typo.
+ */
+export class UnknownExerciseError extends Error {
+  constructor(public readonly label: string) {
+    super(`Exercice inconnu : ${label}`);
+    this.name = "UnknownExerciseError";
+  }
+}

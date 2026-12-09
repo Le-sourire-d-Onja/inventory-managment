@@ -4,7 +4,6 @@ import { CreateContainerDto } from "./dto/create-container.dto";
 import { UpdateContainerDto } from "./dto/update-container.dto";
 import { ContainerActionDto } from "./dto/container-action.dto";
 import ArticleTypesService from "../article-types/article-types.service";
-import ExercisesService from "../exercises/exercises.service";
 import { CrossExerciseError } from "../exercises/exercise.errors";
 import { containerInclude } from "./entity/container.entity";
 import { ArticleTypeDto } from "../article-types/dto/article-types.dto";
@@ -127,9 +126,9 @@ export default class ContainersService {
    * @returns The container entity of the database
    * @throws An error if the container doesn't exists
    */
-  static async findOne(id: string): Promise<ContainerDto> {
-    const container = await prisma.container.findUnique({
-      where: { id: id },
+  static async findOne(id: string, exerciseId: string): Promise<ContainerDto> {
+    const container = await prisma.container.findFirst({
+      where: { id: id, exercise_id: exerciseId },
       include: containerInclude,
     });
     if (!container) throw new Error("Not found");
@@ -143,9 +142,15 @@ export default class ContainersService {
    * "all" returns every container
    * @returns The matching container entities of the database
    */
-  static async findByScope(scope: "free" | "all"): Promise<ContainerDto[]> {
+  static async findByScope(
+    scope: "free" | "all",
+    exerciseId: string,
+  ): Promise<ContainerDto[]> {
     const containers = await prisma.container.findMany({
-      where: scope === "free" ? { demand_id: null } : {},
+      where: {
+        exercise_id: exerciseId,
+        ...(scope === "free" ? { demand_id: null } : {}),
+      },
       include: containerInclude,
       orderBy: { id: "asc" },
     });
@@ -195,9 +200,11 @@ export default class ContainersService {
    * @param data The entity to create the container
    * @returns The created container
    */
-  static async create(data: CreateContainerDto): Promise<ContainerDto> {
+  static async create(
+    data: CreateContainerDto,
+    exercise: ExerciseRef,
+  ): Promise<ContainerDto> {
     const articleTypes = await ArticleTypesService.findAll();
-    const exercise = await ExercisesService.findCurrent();
 
     const [id] = await ContainersService.nextContainerIDs(exercise);
 

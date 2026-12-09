@@ -143,10 +143,11 @@ export class DemandDto {
     );
   }
 
-  static toLabelInfos(obj: DemandDto): LabelInfos[] {
+  static toLabelInfos(obj: DemandDto, exercise?: string): LabelInfos[] {
     return obj.containers.map((container) => ({
       demand_id: obj.id,
       container_id: container.id,
+      exercise,
       associationName: obj.association.name,
       contents: container.contents.map((content) => ({
         name: content.type.name,

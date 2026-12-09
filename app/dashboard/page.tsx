@@ -14,6 +14,7 @@ import { STATUS_TOKENS, type StatusToken } from "@/lib/status-tokens";
 import { buildStatusBreakdown, type StatusCategory, type StatusSegment } from "@/lib/status-breakdown";
 import { DEMAND_STATUSES, DemandDto } from "@/app/api/demands/dto/demand.dto";
 import { ContainerDto } from "@/app/api/containers/dto/container.dto";
+import { useExercise } from "@/components/exercise-provider";
 
 type StockRow = {
   name: string;
@@ -279,6 +280,7 @@ export default function Page() {
   const [associationCount, setAssociationCount] = useState(0);
   const [demands, setDemands] = useState<DemandStatusInput[]>([]);
   const [containers, setContainers] = useState<ContainerStatusInput[]>([]);
+  const { withExercise, isReady, selected } = useExercise();
 
   const stockTotals = useMemo(() => sumTotals(stocks), [stocks]);
   const containerTotals = useMemo(() => sumTotals(stocksInContainer), [stocksInContainer]);
@@ -297,12 +299,12 @@ export default function Page() {
     setIsLoading(true);
     try {
       const responses = await Promise.all([
-        fetch("/api/stocks?type=stock"),
-        fetch("/api/stocks?type=container"),
-        fetch("/api/donations"),
-        fetch("/api/associations"),
-        fetch("/api/demands"),
-        fetch("/api/containers?scope=all"),
+        fetch(withExercise("/api/stocks?type=stock")),
+        fetch(withExercise("/api/stocks?type=container")),
+        fetch(withExercise("/api/donations")),
+        fetch(withExercise("/api/associations")),
+        fetch(withExercise("/api/demands")),
+        fetch(withExercise("/api/containers?scope=all")),
       ]);
 
       if (responses.some((response) => !response.ok)) {
@@ -326,12 +328,13 @@ export default function Page() {
   }
 
   useEffect(() => {
+    if (!isReady) return;
     retrieveData();
-  }, []);
+  }, [isReady, selected]);
 
   async function onExport(type: "stock" | "container") {
     setIsLoading(true);
-    fetch(`/api/stocks/export?type=${type}`)
+    fetch(withExercise(`/api/stocks/export?type=${type}`))
       .then((res) => {
         if (res.ok) return res.blob();
         throw res;

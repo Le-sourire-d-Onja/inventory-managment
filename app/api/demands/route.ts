@@ -5,20 +5,35 @@ import DemandsService, {
 } from "./demands.service";
 import { createDemandDtoSchema } from "./dto/create-demand.dto";
 import { updateDemandDtoSchema } from "./dto/update-demand.entity";
-import { CrossExerciseError } from "../exercises/exercise.errors";
+import ExercisesService from "../exercises/exercises.service";
+import {
+  CrossExerciseError,
+  UnknownExerciseError,
+} from "../exercises/exercise.errors";
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const id = searchParams.get("id");
   let data;
-  if (id) {
-    try {
-      data = await DemandsService.findOne(id);
-    } catch {
-      return NextResponse.json({ message: "Not found" }, { status: 404 });
+  try {
+    const exercise = await ExercisesService.resolve(searchParams.get("exercise"));
+    if (id) {
+      try {
+        data = await DemandsService.findOne(id, exercise.id);
+      } catch {
+        return NextResponse.json({ message: "Not found" }, { status: 404 });
+      }
+    } else {
+      data = await DemandsService.findAll(exercise.id);
     }
-  } else {
-    data = await DemandsService.findAll();
+  } catch (error) {
+    if (error instanceof UnknownExerciseError) {
+      return NextResponse.json(
+        { message: `Exercice inconnu : ${error.label}` },
+        { status: 400 },
+      );
+    }
+    throw error;
   }
   return NextResponse.json(data);
 }
@@ -57,9 +72,18 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const demand = await DemandsService.create(createDemand.data, file);
+    const exercise = await ExercisesService.resolve(
+      request.nextUrl.searchParams.get("exercise"),
+    );
+    const demand = await DemandsService.create(createDemand.data, exercise, file);
     return NextResponse.json(demand);
   } catch (error) {
+    if (error instanceof UnknownExerciseError) {
+      return NextResponse.json(
+        { message: `Exercice inconnu : ${error.label}` },
+        { status: 400 },
+      );
+    }
     if (
       error instanceof ContainerAttachmentError ||
       error instanceof CrossExerciseError

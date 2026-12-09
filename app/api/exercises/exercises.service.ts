@@ -1,5 +1,6 @@
 import { prisma } from "../prisma";
 import { ExerciseDto } from "./dto/exercise.dto";
+import { UnknownExerciseError } from "./exercise.errors";
 
 /**
  * Raised when the expected starting label is no longer the current Exercise:
@@ -59,6 +60,22 @@ export default class ExercisesService {
       orderBy: { label: "desc" },
     });
     if (!exercise) throw new Error("Aucun exercice courant");
+    return ExerciseDto.parse(exercise);
+  }
+
+  /**
+   * Resolves the Exercise requested by a read or a creation.
+   *
+   * An absent label means the current Exercise. A malformed or unknown label
+   * is refused: the UI is allowed to fall back to the current Exercise, but a
+   * direct API call must not silently mix two years.
+   */
+  static async resolve(label?: string | null): Promise<ExerciseDto> {
+    if (!label) return ExercisesService.findCurrent();
+    if (!/^\d{4}$/.test(label)) throw new UnknownExerciseError(label);
+
+    const exercise = await prisma.exercise.findUnique({ where: { label } });
+    if (!exercise) throw new UnknownExerciseError(label);
     return ExerciseDto.parse(exercise);
   }
 

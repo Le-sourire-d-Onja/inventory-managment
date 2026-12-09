@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import ConfirmModal from "@/components/confirm-modal";
 import { Download, Plus } from "lucide-react";
 import { DonationEntity } from "../api/donations/entity/donation.entity";
+import { useExercise } from "@/components/exercise-provider";
 
 enum Modals {
   DONATION,
@@ -22,10 +23,11 @@ export default function Page() {
   const [opennedModal, setOpennedModal] = useState<Modals>(Modals.NONE);
   const [selectedData, setSelectedData] = useState<DonationDto | null>(null);
   const [modalPermission, setModalPermission] = useState<Permission>(Permission.READ);
+  const { withExercise, isReady, selected } = useExercise();
 
   async function retrieveDonations() {
     setIsLoading(true);
-    fetch("/api/donations")
+    fetch(withExercise("/api/donations"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
@@ -45,8 +47,9 @@ export default function Page() {
   }
 
   useEffect(() => {
+    if (!isReady) return;
     retrieveDonations();
-  }, []);
+  }, [isReady, selected]);
 
   function openModal(modal: Modals, id?: string) {
     const foundSelected = data.find((donation) => donation.id === id) ?? null;
@@ -64,7 +67,7 @@ export default function Page() {
 
   async function onExport() {
     setIsLoading(true);
-    fetch("/api/donations/export")
+    fetch(withExercise("/api/donations/export"))
       .then((res) => {
         if (res.ok) return res.blob();
         throw res;

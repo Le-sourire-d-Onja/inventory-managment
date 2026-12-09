@@ -5,7 +5,6 @@ import { DemandDto } from "./dto/demand.dto";
 import { UpdateDemandDto } from "./dto/update-demand.entity";
 import ArticleTypesService from "../article-types/article-types.service";
 import ContainersService from "../containers/containers.service";
-import ExercisesService from "../exercises/exercises.service";
 import { CrossExerciseError } from "../exercises/exercise.errors";
 import { demandInclude } from "./entity/demand.entity";
 import FilesService from "../files/files.service";
@@ -92,9 +91,9 @@ export default class DemandsService {
    * @returns The demand entity of the database
    * @throws An error if the container doesn't exists
    */
-  static async findOne(id: string): Promise<DemandDto> {
-    const demand = await prisma.demand.findUnique({
-      where: { id: id },
+  static async findOne(id: string, exerciseId: string): Promise<DemandDto> {
+    const demand = await prisma.demand.findFirst({
+      where: { id: id, exercise_id: exerciseId },
       include: demandInclude,
     });
     if (!demand) throw new Error("Not found");
@@ -106,8 +105,9 @@ export default class DemandsService {
    *
    * @returns All the demand entity of the database
    */
-  static async findAll(): Promise<DemandDto[]> {
+  static async findAll(exerciseId: string): Promise<DemandDto[]> {
     const demands = await prisma.demand.findMany({
+      where: { exercise_id: exerciseId },
       include: demandInclude,
     });
     return Promise.all(demands.map((demand) => DemandDto.parseWithDocumentUrl(demand)));
@@ -120,9 +120,12 @@ export default class DemandsService {
    * @param file Optional file to upload as document
    * @returns The created demand
    */
-  static async create(data: CreateDemandDto, file?: File | null): Promise<DemandDto> {
+  static async create(
+    data: CreateDemandDto,
+    exercise: { id: string; label: string },
+    file?: File | null,
+  ): Promise<DemandDto> {
     const articleTypes = await ArticleTypesService.findAll();
-    const exercise = await ExercisesService.findCurrent();
 
     // A dated Container already carries a physical act: it cannot be attached
     // to a brand new Demand through `linkedContainers`. Linked Containers must
@@ -134,10 +137,12 @@ export default class DemandsService {
       assertAttachable(linked, undefined, exercise.id);
     }
 
+
     const newContainerIDs = await ContainersService.nextContainerIDs(
       exercise,
       data.containers.length,
     );
+
 
     let documentKey: string | undefined;
     if (file && file.size > 0) {
