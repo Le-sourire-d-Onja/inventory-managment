@@ -3,6 +3,7 @@ import StocksService from "../stocks/stocks.service";
 import { StockDto } from "../stocks/dto/stock.dto";
 import { ExerciseDto } from "./dto/exercise.dto";
 import { UnknownExerciseError } from "./exercise.errors";
+import { isPrismaErrorCode } from "@/lib/prisma-errors";
 
 /**
  * Raised when the expected starting label is no longer the current Exercise:
@@ -15,6 +16,19 @@ export class StaleExerciseError extends Error {
       `L'exercice courant a changé (attendu ${expected}, courant ${current}). Rechargez la page avant de passer à l'exercice suivant.`,
     );
     this.name = "StaleExerciseError";
+  }
+}
+
+/**
+ * Raised when the current label is 9999: the next Exercise would leave the
+ * four-digit contract. The route maps it to a 409 instead of creating 10000.
+ */
+export class ExerciseOverflowError extends Error {
+  constructor(public readonly current: string) {
+    super(
+      `Impossible de créer l'exercice suivant : ${current} est le dernier libellé à quatre chiffres.`,
+    );
+    this.name = "ExerciseOverflowError";
   }
 }
 
@@ -50,16 +64,13 @@ function sortNewestFirst(exercises: ExerciseDto[]): ExerciseDto[] {
 }
 
 function nextLabel(label: string): string {
-  return String(Number(label) + 1).padStart(4, "0");
+  const next = Number(label) + 1;
+  if (next > 9999) throw new ExerciseOverflowError(label);
+  return String(next).padStart(4, "0");
 }
 
 function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "P2002"
-  );
+  return isPrismaErrorCode(error, "P2002");
 }
 
 export default class ExercisesService {
@@ -186,7 +197,12 @@ export default class ExercisesService {
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new StaleExerciseError(expected, expected);
+        // Re-read the current Exercise so the message states the truth instead
+        // of pretending the caller's expected label is still current.
+        const current = await prisma.exercise.findFirst({
+          orderBy: { label: "desc" },
+        });
+        throw new StaleExerciseError(expected, current?.label ?? expected);
       }
       throw error;
     }

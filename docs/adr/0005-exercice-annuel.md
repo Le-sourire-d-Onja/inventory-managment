@@ -19,8 +19,9 @@ l'année précédente. Déduire l'année de `created_at` reproduirait exactement
 bug historique des préfixes calculés sur l'année calendaire du serveur.
 
 Une entité explicite rend le rattachement intentionnel, immuable après création,
-et vérifiable par une clé étrangère. Le libellé reste lisible, unique et trié
-lexicalement : le courant est simplement le maximum, sans état à maintenir.
+adossé à une clé étrangère et contrôlé à l'écriture. Le libellé reste lisible,
+unique et trié lexicalement : le courant est simplement le maximum, sans état à
+maintenir.
 
 ## Pourquoi les stocks ne traversent pas les exercices
 

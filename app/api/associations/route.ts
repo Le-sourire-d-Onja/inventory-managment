@@ -1,18 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@/lib/generated/prisma";
 import AssociationsService, {
   AssociationHasDemandsError,
 } from "./associations.service";
 import ExercisesService from "../exercises/exercises.service";
-import { UnknownExerciseError } from "../exercises/exercise.errors";
 import { CreateAssociationDto, createAssociationDtoSchema } from "./dto/create-association.dto";
 import { updateAssociationDtoSchema } from "./dto/update-association.dto";
+import { isPrismaErrorCode } from "@/lib/prisma-errors";
+import { unknownExerciseResponse } from "../exercises/exercise-http";
 
 function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    (error as { code?: string }).code === "P2002"
-  );
+  return isPrismaErrorCode(error, "P2002");
 }
 
 export async function GET(request: NextRequest) {
@@ -23,12 +20,8 @@ export async function GET(request: NextRequest) {
     const data = await AssociationsService.findAll(exercise.id);
     return NextResponse.json(data);
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
 }

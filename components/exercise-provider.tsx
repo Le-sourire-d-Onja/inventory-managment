@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -25,6 +26,12 @@ type ExerciseContextValue = {
   /** Adds the selected exercise to an API or page URL. */
   withExercise: (path: string) => string;
   selectExercise: (label: string) => void;
+  /**
+   * Re-reads the Exercise list. The settings page calls it after creating the
+   * next Exercise, otherwise the stale snapshot would treat the new label as
+   * unknown and bounce the URL back to the previous year.
+   */
+  refreshExercises: () => Promise<void>;
 };
 
 const ExerciseContext = createContext<ExerciseContextValue | null>(null);
@@ -45,6 +52,13 @@ export function ExerciseProvider({ children }: { children: ReactNode }) {
     exercises: [],
   });
   const [isReady, setIsReady] = useState(false);
+
+  const refreshExercises = useCallback(async () => {
+    const response = await fetch("/api/exercises");
+    if (!response.ok) throw new Error("Échec du chargement des exercices");
+    setSnapshot((await response.json()) as ExercisesSnapshot);
+    setIsReady(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -122,6 +136,7 @@ export function ExerciseProvider({ children }: { children: ReactNode }) {
         isReady,
         withExercise,
         selectExercise,
+        refreshExercises,
       }}
     >
       {children}

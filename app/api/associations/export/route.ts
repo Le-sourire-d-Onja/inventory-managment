@@ -1,10 +1,10 @@
 import { ExportsService } from "@/app/api/exports/exports.service";
 import AssociationsService from "../associations.service";
 import ExercisesService from "../../exercises/exercises.service";
-import { UnknownExerciseError } from "../../exercises/exercise.errors";
 import { AssociationDto } from "../dto/association.dto";
 import { AssociationExportDto } from "../dto/association-export.dto";
 import { NextRequest, NextResponse } from "next/server";
+import { unknownExerciseResponse } from "../../exercises/exercise-http";
 
 const XLSX_MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -48,12 +48,8 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
 }

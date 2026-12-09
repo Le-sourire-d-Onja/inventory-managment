@@ -3,14 +3,8 @@ import DonationsService from "./donations.service";
 import { createDonationDtoSchema } from "./dto/create-donation.dto";
 import { updateDonationDtoSchema } from "./dto/update-donation.entity";
 import ExercisesService from "../exercises/exercises.service";
-import { UnknownExerciseError } from "../exercises/exercise.errors";
+import { unknownExerciseResponse } from "../exercises/exercise-http";
 
-function unknownExerciseResponse(label: string) {
-  return NextResponse.json(
-    { message: `Exercice inconnu : ${label}` },
-    { status: 400 },
-  );
-}
 
 export async function GET(request: NextRequest) {
   const label = request.nextUrl.searchParams.get("exercise");
@@ -19,9 +13,8 @@ export async function GET(request: NextRequest) {
     const data = await DonationsService.findAll(exercise.id);
     return NextResponse.json(data);
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return unknownExerciseResponse(error.label);
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
 }
@@ -39,9 +32,8 @@ export async function POST(request: NextRequest) {
     const donation = await DonationsService.create(createDonation.data, exercise.id);
     return NextResponse.json(donation);
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return unknownExerciseResponse(error.label);
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
 }

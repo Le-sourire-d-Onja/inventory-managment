@@ -16,7 +16,7 @@ export class AssociationHasDemandsError extends Error {
     public readonly demandCount: number,
   ) {
     super(
-      `Impossible de supprimer cette association : ${demandCount} demande${demandCount > 1 ? "s" : ""} y sont encore rattachées, toutes années confondues.`,
+      `Impossible de supprimer cette association : ${demandCount} demande${demandCount > 1 ? "s" : ""} ${demandCount > 1 ? "y sont encore rattachées" : "y est encore rattachée"}, toutes années confondues.`,
     );
     this.name = "AssociationHasDemandsError";
   }

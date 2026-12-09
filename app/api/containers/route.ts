@@ -8,9 +8,9 @@ import { createContainerDtoSchema } from "./dto/create-container.dto";
 import { updateContainerDtoSchema } from "./dto/update-container.dto";
 import { containerActionDtoSchema } from "./dto/container-action.dto";
 import ExercisesService from "../exercises/exercises.service";
+import { unknownExerciseResponse } from "../exercises/exercise-http";
 import {
   CrossExerciseError,
-  UnknownExerciseError,
 } from "../exercises/exercise.errors";
 
 export async function GET(request: NextRequest) {
@@ -30,12 +30,8 @@ export async function GET(request: NextRequest) {
       data = await ContainersService.findByScope(scope, exercise.id);
     }
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
   return NextResponse.json(data);
@@ -54,12 +50,8 @@ export async function POST(request: NextRequest) {
     const container = await ContainersService.create(createContainer.data, exercise);
     return NextResponse.json(container);
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
 }

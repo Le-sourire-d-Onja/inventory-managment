@@ -6,6 +6,7 @@ import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import type { ExerciseDto } from "@/app/api/exercises/dto/exercise.dto";
 import { formatEuro, formatVolume, formatWeight } from "@/lib/utils";
+import { useExercise } from "@/components/exercise-provider";
 import ConfirmModal from "@/components/confirm-modal";
 import { Button } from "@/components/ui/button";
 import {
@@ -95,6 +96,7 @@ function SummaryContent({
 
 export default function Page() {
   const router = useRouter();
+  const { refreshExercises } = useExercise();
   const [snapshot, setSnapshot] = useState<ExercisesSnapshot>({
     current: null,
     exercises: [],
@@ -164,6 +166,9 @@ export default function Page() {
       const body = (await response.json()) as ExercisesSnapshot;
       const current = body.current;
       if (!current) throw new Error("Exercice courant absent de la réponse");
+      // Refresh the shared snapshot before navigating: otherwise the provider
+      // would not know the new label yet and would bounce the URL back.
+      await refreshExercises();
       setIsConfirmOpen(false);
       setSummary(null);
       setSnapshot(body);
@@ -188,7 +193,7 @@ export default function Page() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Réglages</h1>
         <p className="text-muted-foreground text-sm">
-          Gérer la campagne de gestion affichée par l&apos;application.
+          Gérer l&apos;exercice affiché par l&apos;application.
         </p>
       </div>
 

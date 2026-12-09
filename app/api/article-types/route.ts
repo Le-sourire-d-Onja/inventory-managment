@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import ArticleTypesService from "./article-types.service";
 import StocksService from "../stocks/stocks.service";
 import ExercisesService from "../exercises/exercises.service";
-import { UnknownExerciseError } from "../exercises/exercise.errors";
 import { createArticleTypeDtoSchema } from "./dto/create-article-type.dto";
 import { updateArticleTypeDtoSchema } from "./dto/update-article-type.entity";
+import { isPrismaErrorCode } from "@/lib/prisma-errors";
+import { unknownExerciseResponse } from "../exercises/exercise-http";
 
 /**
  * The catalogue is global, but the figures shown next to each Type d'article
@@ -22,12 +23,8 @@ export async function GET(request: NextRequest) {
     ]);
     return NextResponse.json(ArticleTypesService.withStockFigures(data, stocks));
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
 }
@@ -61,13 +58,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 function isForeignKeyViolation(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const candidate = error as { code?: unknown; message?: unknown };
-  if (candidate.code === "P2003") return true;
-  return (
-    typeof candidate.message === "string" &&
-    /foreign key constraint|violates RESTRICT/i.test(candidate.message)
-  );
+  return isPrismaErrorCode(error, "P2003");
 }
 
 export async function DELETE(request: NextRequest) {

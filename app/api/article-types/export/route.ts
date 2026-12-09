@@ -2,9 +2,9 @@ import { ExportsService } from "@/app/api/exports/exports.service";
 import ArticleTypesService from "../article-types.service";
 import StocksService from "../../stocks/stocks.service";
 import ExercisesService from "../../exercises/exercises.service";
-import { UnknownExerciseError } from "../../exercises/exercise.errors";
 import { NextRequest, NextResponse } from "next/server";
 import { ArticleTypeDto } from "../dto/article-types.dto";
+import { unknownExerciseResponse } from "../../exercises/exercise-http";
 
 export async function GET(request: NextRequest) {
   try {
@@ -29,12 +29,8 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
 }

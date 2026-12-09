@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import ExercisesService from "../exercises.service";
-import { UnknownExerciseError } from "../exercise.errors";
+import { unknownExerciseResponse } from "../exercise-http";
 
 export async function GET(request: NextRequest) {
   try {
@@ -9,12 +9,8 @@ export async function GET(request: NextRequest) {
     );
     return NextResponse.json(summary);
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
 }

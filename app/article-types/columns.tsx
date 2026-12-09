@@ -15,32 +15,40 @@ export const columns = (
     header: "Nom",
   },
   {
+    accessorKey: "weight",
+    header: "Poids unitaire",
+    cell: (props) => {
+      const row = props.row.original;
+      return <> {formatWeight(row.weight)} kg </>;
+    },
+  },
+  {
+    accessorKey: "volume",
+    header: "Volume unitaire",
+    cell: (props) => {
+      const row = props.row.original;
+      return <> {formatVolume(row.volume)} m³ </>;
+    },
+  },
+  {
+    accessorKey: "value",
+    header: "Valeur unitaire",
+    cell: (props) => {
+      const row = props.row.original;
+      return <> {formatEuro(row.value)} </>;
+    },
+  },
+  {
     accessorKey: "quantity",
-    header: "Quantité",
+    header: "Quantité en stock",
     cell: (props) => {
       const row = props.row.original;
       return <> {formatWeight(row.quantity ?? 0)} </>;
     },
   },
   {
-    accessorKey: "total_weight",
-    header: "Poids",
-    cell: (props) => {
-      const row = props.row.original;
-      return <> {formatWeight(row.total_weight ?? 0)} kg </>;
-    },
-  },
-  {
-    accessorKey: "total_volume",
-    header: "Volume",
-    cell: (props) => {
-      const row = props.row.original;
-      return <> {formatVolume(row.total_volume ?? 0)} m³ </>;
-    },
-  },
-  {
     accessorKey: "total_value",
-    header: "Valeur",
+    header: "Valeur du stock",
     cell: (props) => {
       const row = props.row.original;
       return <> {formatEuro(row.total_value ?? 0)} </>;

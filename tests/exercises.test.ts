@@ -117,6 +117,20 @@ describe("POST /api/exercises/next", () => {
     expect(await prisma.exercise.count()).toBe(1);
   });
 
+  it("refuses to create a label beyond four digits", async () => {
+    await createExercise("9999");
+
+    const response = await createNextExercise("9999");
+
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { message: string }).message).toContain(
+      "9999",
+    );
+    expect(
+      await prisma.exercise.findUnique({ where: { label: "10000" } }),
+    ).toBeNull();
+  });
+
   it("exposes no delete or rename route", () => {
     const listRoutes = exercisesRoute as Record<string, unknown>;
     const nextRoutes = nextExerciseRoute as Record<string, unknown>;

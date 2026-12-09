@@ -6,9 +6,9 @@ import DemandsService, {
 import { createDemandDtoSchema } from "./dto/create-demand.dto";
 import { updateDemandDtoSchema } from "./dto/update-demand.entity";
 import ExercisesService from "../exercises/exercises.service";
+import { unknownExerciseResponse } from "../exercises/exercise-http";
 import {
   CrossExerciseError,
-  UnknownExerciseError,
 } from "../exercises/exercise.errors";
 
 export async function GET(request: NextRequest) {
@@ -27,12 +27,8 @@ export async function GET(request: NextRequest) {
       data = await DemandsService.findAll(exercise.id);
     }
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     throw error;
   }
   return NextResponse.json(data);
@@ -78,12 +74,8 @@ export async function POST(request: NextRequest) {
     const demand = await DemandsService.create(createDemand.data, exercise, file);
     return NextResponse.json(demand);
   } catch (error) {
-    if (error instanceof UnknownExerciseError) {
-      return NextResponse.json(
-        { message: `Exercice inconnu : ${error.label}` },
-        { status: 400 },
-      );
-    }
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
     if (
       error instanceof ContainerAttachmentError ||
       error instanceof CrossExerciseError
