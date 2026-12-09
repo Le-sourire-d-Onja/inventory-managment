@@ -1,5 +1,6 @@
 import { prisma } from "../prisma";
 import { ArticleTypeDto, ArticleTypeFigures } from "./dto/article-types.dto";
+import type { StockDto } from "../stocks/dto/stock.dto";
 import { CreateArticleTypeDto } from "./dto/create-article-type.dto";
 import { UpdateArticleTypeDto } from "./dto/update-article-type.entity";
 import ContainersService from "../containers/containers.service";
@@ -34,19 +35,33 @@ export default class ArticleTypesService {
     return articleType ? ArticleTypeDto.parse(articleType) : null;
   }
 
-  /** Attaches Exercise-scoped figures to a catalogue entry. */
-  static withFigures(
-    articleType: ArticleTypeDto,
-    figures?: ArticleTypeFigures,
-  ): ArticleTypeDto {
-    return new ArticleTypeDto(
-      articleType.id,
-      articleType.name,
-      articleType.weight,
-      articleType.volume,
-      articleType.value,
-      figures,
+  /** Attaches the selected Exercise's Stock figures to each catalogue entry. */
+  static withStockFigures(
+    articleTypes: ArticleTypeDto[],
+    stocks: StockDto[],
+  ): ArticleTypeDto[] {
+    const figuresByType = new Map<string, ArticleTypeFigures>(
+      stocks.map((stock) => [
+        stock.type.id,
+        {
+          quantity: stock.quantity,
+          total_weight: stock.weight,
+          total_volume: stock.volume,
+          total_value: stock.value,
+        },
+      ]),
     );
+    return articleTypes.map((articleType) => {
+      const figures = figuresByType.get(articleType.id);
+      return new ArticleTypeDto(
+        articleType.id,
+        articleType.name,
+        articleType.weight,
+        articleType.volume,
+        articleType.value,
+        figures,
+      );
+    });
   }
 
   /**
@@ -56,8 +71,8 @@ export default class ArticleTypesService {
    * @returns The created articleType
    */
   static async create(data: CreateArticleTypeDto): Promise<ArticleTypeDto> {
-    const old = ArticleTypesService.findByName(data.name);
-    if (!old) {
+    const existing = await ArticleTypesService.findByName(data.name);
+    if (existing) {
       throw new Error("Article already exists");
     }
     const articleType = await prisma.articleType.create({

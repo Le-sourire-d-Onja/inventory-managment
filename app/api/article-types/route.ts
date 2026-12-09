@@ -20,25 +20,7 @@ export async function GET(request: NextRequest) {
       ArticleTypesService.findAll(),
       StocksService.findAll("stock", exercise.id),
     ]);
-    const figuresByType = new Map(
-      stocks.map((stock) => [
-        stock.type.id,
-        {
-          quantity: stock.quantity,
-          total_weight: stock.weight,
-          total_volume: stock.volume,
-          total_value: stock.value,
-        },
-      ]),
-    );
-    return NextResponse.json(
-      data.map((articleType) =>
-        ArticleTypesService.withFigures(
-          articleType,
-          figuresByType.get(articleType.id),
-        ),
-      ),
-    );
+    return NextResponse.json(ArticleTypesService.withStockFigures(data, stocks));
   } catch (error) {
     if (error instanceof UnknownExerciseError) {
       return NextResponse.json(

@@ -15,23 +15,7 @@ export async function GET(request: NextRequest) {
       ArticleTypesService.findAll(),
       StocksService.findAll("stock", exercise.id),
     ]);
-    const figuresByType = new Map(
-      stocks.map((stock) => [
-        stock.type.id,
-        {
-          quantity: stock.quantity,
-          total_weight: stock.weight,
-          total_volume: stock.volume,
-          total_value: stock.value,
-        },
-      ]),
-    );
-    const rows = articleTypes.map((articleType) =>
-      ArticleTypesService.withFigures(
-        articleType,
-        figuresByType.get(articleType.id),
-      ),
-    );
+    const rows = ArticleTypesService.withStockFigures(articleTypes, stocks);
     const exportData = rows.map((articleType) =>
       ArticleTypeDto.exportValues(articleType),
     );
