@@ -16,6 +16,7 @@ import { StockDto } from "../api/stocks/dto/stock.dto";
 import { useStateParam } from "@/lib/utils";
 import { generatePdf } from "@/lib/pdf";
 import { ContainerDto } from "../api/containers/dto/container.dto";
+import { downloadResponse } from "@/lib/download";
 
 enum Modals {
   SCAN,
@@ -150,22 +151,15 @@ export default function Page() {
 
   async function onExport() {
     setIsLoading(true);
-    fetch(withExercise("/api/demands/export"))
-      .then((res) => {
-        if (res.ok) return res.blob();
-        throw res;
-      })
-      .then((res) => {
-        const url = URL.createObjectURL(res);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "export.xlsx";
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch((err) => console.log(err))
-      .finally(() => setIsLoading(false));
+    try {
+      const response = await fetch(withExercise("/api/demands/export"));
+      if (!response.ok) throw response;
+      await downloadResponse(response, "demandes.xlsx");
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   function onView(id: string) {

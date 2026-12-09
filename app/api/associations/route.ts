@@ -1,12 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/lib/generated/prisma";
-import AssociationsService from "./associations.service";
+import AssociationsService, {
+  AssociationHasDemandsError,
+} from "./associations.service";
+import ExercisesService from "../exercises/exercises.service";
+import { UnknownExerciseError } from "../exercises/exercise.errors";
 import { CreateAssociationDto, createAssociationDtoSchema } from "./dto/create-association.dto";
 import { updateAssociationDtoSchema } from "./dto/update-association.dto";
 
-export async function GET(_: NextRequest) {
-  const data = await AssociationsService.findAll();
-  return NextResponse.json(data);
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error as { code?: string }).code === "P2002"
+  );
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const exercise = await ExercisesService.resolve(
+      request.nextUrl.searchParams.get("exercise"),
+    );
+    const data = await AssociationsService.findAll(exercise.id);
+    return NextResponse.json(data);
+  } catch (error) {
+    if (error instanceof UnknownExerciseError) {
+      return NextResponse.json(
+        { message: `Exercice inconnu : ${error.label}` },
+        { status: 400 },
+      );
+    }
+    throw error;
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -19,7 +43,7 @@ export async function POST(request: NextRequest) {
     const association = await AssociationsService.create(createAssociation.data as CreateAssociationDto);
     return NextResponse.json(association);
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+    if (isUniqueViolation(error)) {
       return NextResponse.json({ message: "Conflict" }, { status: 409 });
     }
     throw error;
@@ -36,7 +60,7 @@ export async function PATCH(request: NextRequest) {
     const association = await AssociationsService.update(updateAssociation.data);
     return NextResponse.json(association);
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+    if (isUniqueViolation(error)) {
       return NextResponse.json({ message: "Conflict" }, { status: 409 });
     }
     throw error;
@@ -49,6 +73,16 @@ export async function DELETE(request: NextRequest) {
   if (!id) {
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }
-  const association = await AssociationsService.delete(id);
-  return NextResponse.json(association);
+  try {
+    const association = await AssociationsService.delete(id);
+    return NextResponse.json(association);
+  } catch (error) {
+    if (error instanceof AssociationHasDemandsError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: 409 },
+      );
+    }
+    throw error;
+  }
 }

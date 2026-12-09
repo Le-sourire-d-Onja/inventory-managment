@@ -15,6 +15,7 @@ import { formatDateTime } from "@/lib/dates";
 import { ContainerDto } from "../api/containers/dto/container.dto";
 import { articleTypeFilterOptions } from "./filters";
 import { toast } from "sonner";
+import { downloadResponse } from "@/lib/download";
 
 enum Modals {
   CONTAINER,
@@ -227,22 +228,15 @@ export default function Page() {
 
   async function onExport() {
     setIsLoading(true);
-    fetch(withExercise("/api/containers/export"))
-      .then((res) => {
-        if (res.ok) return res.blob();
-        throw res;
-      })
-      .then((res) => {
-        const url = URL.createObjectURL(res);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "export.xlsx";
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch((err) => console.log(err))
-      .finally(() => setIsLoading(false));
+    try {
+      const response = await fetch(withExercise("/api/containers/export"));
+      if (!response.ok) throw response;
+      await downloadResponse(response, "contenants.xlsx");
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   function onView(id: string) {

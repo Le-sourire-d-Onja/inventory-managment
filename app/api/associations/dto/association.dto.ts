@@ -13,8 +13,10 @@ export class AssociationDto {
   description: string;
   created_at: Date;
   updated_at: Date;
+  /** Number of Demands of the selected Exercise, computed by the list route. */
+  demand_count?: number;
 
-  constructor(id: string, name: string, type: AssociationType, person_in_charge: string, address: string, email: string, phone: string, description: string, created_at: Date, updated_at: Date) {
+  constructor(id: string, name: string, type: AssociationType, person_in_charge: string, address: string, email: string, phone: string, description: string, created_at: Date, updated_at: Date, demand_count?: number) {
     this.id = id;
     this.name = name;
     this.type = type;
@@ -25,6 +27,7 @@ export class AssociationDto {
     this.description = description;
     this.created_at = created_at;
     this.updated_at = updated_at;
+    this.demand_count = demand_count;
   }
 
   static typeTxt(type?: AssociationType) {
@@ -45,8 +48,8 @@ export class AssociationDto {
   }
 
 
-  static parse(obj: AssociationEntity) {
-    return new AssociationDto(obj.id, obj.name, obj.type, obj.person_in_charge, obj.address, obj.email, obj.phone, obj.description, new Date(obj.created_at), new Date(obj.updated_at));
+  static parse(obj: AssociationEntity, demand_count?: number) {
+    return new AssociationDto(obj.id, obj.name, obj.type, obj.person_in_charge, obj.address, obj.email, obj.phone, obj.description, new Date(obj.created_at), new Date(obj.updated_at), demand_count);
   }
 
   static exportHeaders() {

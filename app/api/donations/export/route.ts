@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": "attachment; filename=export.xlsx",
+        "Content-Disposition": `attachment; filename="donations-${exercise.label}.xlsx"`,
       },
     });
   } catch (error) {

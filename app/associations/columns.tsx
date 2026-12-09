@@ -54,6 +54,13 @@ export const columns = (
     },
   },
   {
+    accessorKey: "demand_count",
+    header: "Demandes",
+    cell: (props) => (
+      <span className="tabular-nums">{props.row.original.demand_count ?? 0}</span>
+    ),
+  },
+  {
     accessorKey: "description",
     header: "Description",
     cell: (props) => {

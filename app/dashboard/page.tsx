@@ -15,6 +15,7 @@ import { buildStatusBreakdown, type StatusCategory, type StatusSegment } from "@
 import { DEMAND_STATUSES, DemandDto } from "@/app/api/demands/dto/demand.dto";
 import { ContainerDto } from "@/app/api/containers/dto/container.dto";
 import { useExercise } from "@/components/exercise-provider";
+import { downloadResponse } from "@/lib/download";
 
 type StockRow = {
   name: string;
@@ -334,22 +335,17 @@ export default function Page() {
 
   async function onExport(type: "stock" | "container") {
     setIsLoading(true);
-    fetch(withExercise(`/api/stocks/export?type=${type}`))
-      .then((res) => {
-        if (res.ok) return res.blob();
-        throw res;
-      })
-      .then((res) => {
-        const url = URL.createObjectURL(res);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "export.xlsx";
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch((err) => console.log(err))
-      .finally(() => setIsLoading(false));
+    try {
+      const response = await fetch(
+        withExercise(`/api/stocks/export?type=${type}`),
+      );
+      if (!response.ok) throw response;
+      await downloadResponse(response, `stock-${type}.xlsx`);
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   return (

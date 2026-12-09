@@ -15,27 +15,35 @@ export const columns = (
     header: "Nom",
   },
   {
-    accessorKey: "weight",
+    accessorKey: "quantity",
+    header: "Quantité",
+    cell: (props) => {
+      const row = props.row.original;
+      return <> {formatWeight(row.quantity ?? 0)} </>;
+    },
+  },
+  {
+    accessorKey: "total_weight",
     header: "Poids",
     cell: (props) => {
       const row = props.row.original;
-      return <> {formatWeight(row.weight)} kg </>;
+      return <> {formatWeight(row.total_weight ?? 0)} kg </>;
     },
   },
   {
-    accessorKey: "volume",
+    accessorKey: "total_volume",
     header: "Volume",
     cell: (props) => {
       const row = props.row.original;
-      return <> {formatVolume(row.volume)} m³ </>;
+      return <> {formatVolume(row.total_volume ?? 0)} m³ </>;
     },
   },
   {
-    accessorKey: "value",
+    accessorKey: "total_value",
     header: "Valeur",
     cell: (props) => {
       const row = props.row.original;
-      return <> {formatEuro(row.value)} </>;
+      return <> {formatEuro(row.total_value ?? 0)} </>;
     },
   },
   {
