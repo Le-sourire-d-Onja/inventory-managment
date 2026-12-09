@@ -9,6 +9,7 @@ import {
   Inbox,
   LayoutDashboard,
   LogOut,
+  Settings,
 } from "lucide-react";
 import {
   Sidebar,
@@ -104,6 +105,13 @@ export default function AppSidebar() {
             </SidebarGroupContent>
           </SidebarGroup>
         </Collapsible>
+        <Button
+          className="justify-start"
+          onClick={() => router.push("/settings")}
+          variant={pathname.includes("settings") ? "default" : "ghost"}
+        >
+          <Settings /> Réglages
+        </Button>
         <Button
           className="justify-start mt-4"
           variant="outline"

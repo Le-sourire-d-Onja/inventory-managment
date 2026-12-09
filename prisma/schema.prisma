@@ -13,12 +13,25 @@ datasource db {
   provider = "postgres"
 }
 
+model Exercise {
+  id         String      @id @default(uuid())
+  label      String      @unique
+  created_at DateTime    @default(now())
+  donations  Donation[]
+  demands    Demand[]
+  containers Container[]
+}
+
 model Donation {
   id          String    @id @default(uuid())
   description String
   articles    Article[]
+  exercise    Exercise  @relation(fields: [exercise_id], references: [id], onDelete: Restrict)
+  exercise_id String
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
+
+  @@index([exercise_id])
 }
 
 model Article {
@@ -47,9 +60,13 @@ model Container {
   packaging        PackagingType
   demand           Demand?       @relation(fields: [demand_id], references: [id], onDelete: SetNull)
   demand_id        String?
+  exercise         Exercise      @relation(fields: [exercise_id], references: [id], onDelete: Restrict)
+  exercise_id      String
   containerized_at DateTime?
   distributed_at   DateTime?
   contents         Content[]
+
+  @@index([exercise_id])
 }
 
 model Demand {
@@ -57,9 +74,13 @@ model Demand {
   containers     Container[]
   association    Association @relation(fields: [association_id], references: [id], onDelete: Cascade)
   association_id String
+  exercise       Exercise    @relation(fields: [exercise_id], references: [id], onDelete: Restrict)
+  exercise_id    String
   document       String?
   created_at     DateTime    @default(now())
   updated_at     DateTime    @updatedAt
+
+  @@index([exercise_id])
 }
 
 model Association {

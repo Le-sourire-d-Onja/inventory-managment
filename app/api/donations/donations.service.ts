@@ -1,4 +1,5 @@
 import ArticleTypesService from "../article-types/article-types.service";
+import ExercisesService from "../exercises/exercises.service";
 import { prisma } from "../prisma";
 import { CreateDonationDto } from "./dto/create-donation.dto";
 import { DonationDto } from "./dto/donation.dto";
@@ -28,9 +29,12 @@ export default class DonationsService {
    * @returns The created donation
    */
   static async create(data: CreateDonationDto): Promise<DonationDto> {
+    const exercise = await ExercisesService.findCurrent();
+
     const donation = await prisma.donation.create({
       data: {
         description: data.description,
+        exercise: { connect: { id: exercise.id } },
         articles: {
           create: data.articles.map((article) => {
             return {

@@ -5,6 +5,7 @@ import DemandsService, {
 } from "./demands.service";
 import { createDemandDtoSchema } from "./dto/create-demand.dto";
 import { updateDemandDtoSchema } from "./dto/update-demand.entity";
+import { CrossExerciseError } from "../exercises/exercise.errors";
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -59,7 +60,10 @@ export async function POST(request: NextRequest) {
     const demand = await DemandsService.create(createDemand.data, file);
     return NextResponse.json(demand);
   } catch (error) {
-    if (error instanceof ContainerAttachmentError) {
+    if (
+      error instanceof ContainerAttachmentError ||
+      error instanceof CrossExerciseError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
     throw error;
@@ -92,7 +96,11 @@ export async function PATCH(request: NextRequest) {
     const demand = await DemandsService.update(updateDemand.data, file);
     return NextResponse.json(demand);
   } catch (error) {
-    if (error instanceof ContainerDetachError || error instanceof ContainerAttachmentError) {
+    if (
+      error instanceof ContainerDetachError ||
+      error instanceof ContainerAttachmentError ||
+      error instanceof CrossExerciseError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
     throw error;

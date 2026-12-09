@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { PATCH as patchDemand, POST as postDemand } from "@/app/api/demands/route";
-import { prisma } from "@/app/api/prisma";
 import { PackagingType } from "@/lib/generated/prisma";
-import { createAssociation, resetDatabase } from "./helpers/db";
+import {
+  createAssociation,
+  createContainer,
+  createDemand,
+  createExercise,
+  resetDatabase,
+} from "./helpers/db";
 import { jsonRequest } from "./helpers/http";
 
 describe("container numbering", () => {
@@ -10,25 +15,23 @@ describe("container numbering", () => {
     await resetDatabase();
   });
 
-  it("does not reuse a number held by a container attached to a previous-year demand", async () => {
+  it("starts a new exercise's sequence at 0001 instead of reusing another year's number", async () => {
     const association = await createAssociation();
 
-    const yy = String(new Date().getFullYear() % 100);
-    const lastYearStart = new Date(new Date().getFullYear() - 1, 0, 1);
-    const oldDemand = await prisma.demand.create({
-      data: { association_id: association.id, created_at: lastYearStart },
+    // A 2025 Exercise already holds a container numbered 250002. The explicit
+    // attachment, not the calendar year, now decides the numbering scope.
+    const exercise2025 = await createExercise("2025");
+    const oldDemand = await createDemand(association.id, {
+      exercise_id: exercise2025.id,
     });
-    await prisma.container.create({
-      data: {
-        id: `${yy}0002`,
-        weight: 0,
-        volume: 0,
-        value: 0,
-        packaging: PackagingType.CARDBOARD,
-        demand_id: oldDemand.id,
-      },
+    await createContainer({
+      id: "250002",
+      exercise_id: exercise2025.id,
+      packaging: PackagingType.CARDBOARD,
+      demand: { connect: { id: oldDemand.id } },
     });
 
+    // 2026 remains the current Exercise (the highest label).
     const created = await postDemand(
       jsonRequest("http://localhost/api/demands", "POST", {
         association_id: association.id,
@@ -36,8 +39,9 @@ describe("container numbering", () => {
         linkedContainers: [],
       }),
     );
+    expect(created.status).toBe(200);
     const demand = await created.json();
-    expect(demand.containers[0].id).not.toBe(`${yy}0002`);
+    expect(demand.containers[0].id).toBe("260001");
 
     const response = await patchDemand(
       jsonRequest("http://localhost/api/demands", "PATCH", {
@@ -53,8 +57,10 @@ describe("container numbering", () => {
 
     expect(response.status).toBe(200);
     const body = await response.json();
-    const ids = body.containers.map((container: { id: string }) => container.id);
-    expect(new Set(ids).size).toBe(2);
-    expect(ids).not.toContain(`${yy}0002`);
+    const ids = body.containers
+      .map((container: { id: string }) => container.id)
+      .sort();
+    expect(ids).toEqual(["260001", "260002"]);
+    expect(ids).not.toContain("250002");
   });
 });
