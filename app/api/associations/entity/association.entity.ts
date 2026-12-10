@@ -21,16 +21,19 @@ export type AssociationExportEntity = Association & {
   demands: AssociationExportDemand[];
 };
 
-export const associationExportInclude = {
-  demands: {
-    include: {
-      containers: {
-        include: {
-          contents: {
-            include: contentInclude,
+export function associationExportInclude(exerciseId?: string) {
+  return {
+    demands: {
+      where: exerciseId ? { exercise_id: exerciseId } : undefined,
+      include: {
+        containers: {
+          include: {
+            contents: {
+              include: contentInclude,
+            },
           },
         },
       },
     },
-  },
-};
+  };
+}

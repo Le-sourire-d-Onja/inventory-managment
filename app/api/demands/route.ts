@@ -5,19 +5,31 @@ import DemandsService, {
 } from "./demands.service";
 import { createDemandDtoSchema } from "./dto/create-demand.dto";
 import { updateDemandDtoSchema } from "./dto/update-demand.entity";
+import ExercisesService from "../exercises/exercises.service";
+import { unknownExerciseResponse } from "../exercises/exercise-http";
+import {
+  CrossExerciseError,
+} from "../exercises/exercise.errors";
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const id = searchParams.get("id");
   let data;
-  if (id) {
-    try {
-      data = await DemandsService.findOne(id);
-    } catch {
-      return NextResponse.json({ message: "Not found" }, { status: 404 });
+  try {
+    const exercise = await ExercisesService.resolve(searchParams.get("exercise"));
+    if (id) {
+      try {
+        data = await DemandsService.findOne(id, exercise.id);
+      } catch {
+        return NextResponse.json({ message: "Not found" }, { status: 404 });
+      }
+    } else {
+      data = await DemandsService.findAll(exercise.id);
     }
-  } else {
-    data = await DemandsService.findAll();
+  } catch (error) {
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
+    throw error;
   }
   return NextResponse.json(data);
 }
@@ -56,10 +68,18 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const demand = await DemandsService.create(createDemand.data, file);
+    const exercise = await ExercisesService.resolve(
+      request.nextUrl.searchParams.get("exercise"),
+    );
+    const demand = await DemandsService.create(createDemand.data, exercise, file);
     return NextResponse.json(demand);
   } catch (error) {
-    if (error instanceof ContainerAttachmentError) {
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
+    if (
+      error instanceof ContainerAttachmentError ||
+      error instanceof CrossExerciseError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
     throw error;
@@ -92,7 +112,11 @@ export async function PATCH(request: NextRequest) {
     const demand = await DemandsService.update(updateDemand.data, file);
     return NextResponse.json(demand);
   } catch (error) {
-    if (error instanceof ContainerDetachError || error instanceof ContainerAttachmentError) {
+    if (
+      error instanceof ContainerDetachError ||
+      error instanceof ContainerAttachmentError ||
+      error instanceof CrossExerciseError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
     throw error;

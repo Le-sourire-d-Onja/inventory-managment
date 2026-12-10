@@ -3,19 +3,33 @@ import { StockDto } from "./dto/stock.dto";
 import ArticleTypesService from "../article-types/article-types.service";
 
 export default class StocksService {
-  static async findAll(type: "stock" | "container"): Promise<StockDto[]> {
+  /**
+   * Computes the Stock or the Stock empoté for one Exercise.
+   *
+   * The two modes are strictly partitioned by Exercise: a Donation of 2027 can
+   * never feed a Demand of 2026, and the empoté figure only counts Containers
+   * of the selected Exercise.
+   */
+  static async findAll(
+    type: "stock" | "container",
+    exerciseId: string,
+  ): Promise<StockDto[]> {
     const articleTypes = await ArticleTypesService.findAll();
+    const articleTypeById = new Map(
+      articleTypes.map((articleType) => [articleType.id, articleType]),
+    );
 
     // "container" (Stock empoté): the Contents held by Containers at status
-    // Empoté, i.e. containerized_at set and distributed_at null. The exported
-    // rows are exactly the article types those Contents carry: a type held
-    // only inside an Empoté Container shows up even if it was never part of a
-    // Donation, and no empty row (0 everywhere) is emitted.
+    // Empoté (containerized_at set, distributed_at null) of the Exercise. The
+    // exported rows are exactly the article types those Contents carry: a type
+    // held only inside an Empoté Container shows up even if it was never part
+    // of a Donation.
     if (type === "container") {
       const contents = await prisma.content.groupBy({
         by: ["type_id"],
         where: {
           container: {
+            exercise_id: exerciseId,
             containerized_at: { not: null },
             distributed_at: null,
           },
@@ -27,9 +41,7 @@ export default class StocksService {
 
       return contents
         .map((content) => {
-          const articleType = articleTypes.find(
-            (articleType) => articleType.id === content.type_id,
-          );
+          const articleType = articleTypeById.get(content.type_id);
           if (!articleType) return null;
           const quantity = content._sum.quantity ?? 0;
           return StockDto.parse({
@@ -43,37 +55,46 @@ export default class StocksService {
         .filter((stock): stock is StockDto => stock !== null);
     }
 
-    // Get the sum of the quantity of all article by types
-    const articles = await prisma.article.groupBy({
-      by: ["type_id"],
-      _sum: {
-        quantity: true,
-      },
-    });
+    // "stock": the Articles of the Exercise's Donations minus the Contents of
+    // its attributed Containers (non-null demand_id; a free Container does not
+    // decrement anything). Every article type is emitted, even when it has no
+    // data in the year, so the view always reflects the selected Exercise.
+    const [articles, contents] = await Promise.all([
+      prisma.article.groupBy({
+        by: ["type_id"],
+        where: { donation: { exercise_id: exerciseId } },
+        _sum: { quantity: true },
+      }),
+      prisma.content.groupBy({
+        by: ["type_id"],
+        where: {
+          container: {
+            exercise_id: exerciseId,
+            demand_id: { not: null },
+          },
+        },
+        _sum: { quantity: true },
+      }),
+    ]);
 
-    // Get the sum of the quantity of all content by types.
-    //
-    // "stock": a Content leaves the stock as soon as its Container is attributed
-    // (non-null demand_id); a free Container (null demand_id) does not decrement
-    // anything.
-    const contents = await prisma.content.groupBy({
-      by: ["type_id"],
-      where: { container: { demand_id: { not: null } } },
-      _sum: {
-        quantity: true,
-      },
-    });
+    const donatedByType = new Map(
+      articles.map((article) => [article.type_id, article._sum.quantity ?? 0]),
+    );
+    const consumedByType = new Map(
+      contents.map((content) => [content.type_id, content._sum.quantity ?? 0]),
+    );
 
-    // Remove the content quantity from the article quantity to get the stock quantity
-    const stocks = articles.map((article) => {
-      const content = contents.find((content) => content.type_id === article.type_id);
-      const articleType = articleTypes.find((articleType) => article.type_id === articleType.id)!;
-      const quantity = (article._sum.quantity ?? 0) - (content?._sum.quantity ?? 0);
-      const volume = (articleType.volume ?? 0) * quantity;
-      const weight = (articleType.weight ?? 0) * quantity;
-      const value = (articleType.value ?? 0) * quantity;
-      return { type: articleType, _sum: { quantity, volume, weight, value } };
+    return articleTypes.map((articleType) => {
+      const quantity =
+        (donatedByType.get(articleType.id) ?? 0) -
+        (consumedByType.get(articleType.id) ?? 0);
+      return StockDto.parse({
+        type: articleType,
+        quantity,
+        volume: (articleType.volume ?? 0) * quantity,
+        weight: (articleType.weight ?? 0) * quantity,
+        value: (articleType.value ?? 0) * quantity,
+      });
     });
-    return stocks.map(({ type, _sum }) => StockDto.parse({ type, ..._sum }));
   }
 }

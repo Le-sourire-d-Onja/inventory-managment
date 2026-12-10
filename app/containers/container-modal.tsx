@@ -17,6 +17,7 @@ import ContentSelector from "./content-selector";
 import { DemandDto } from "../api/demands/dto/demand.dto";
 import { Separator } from "@/components/ui/separator";
 import { formatEuro, formatVolume, formatWeight } from "@/lib/utils";
+import { useExercise } from "@/components/exercise-provider";
 
 export enum Permission {
   READ,
@@ -33,6 +34,7 @@ type ContainerModal = {
 
 export default function ContainerModal(props: ContainerModal) {
   const { data, stocks, open, onOpenChange, permission } = props;
+  const { withExercise } = useExercise();
   const form = useForm<z.infer<typeof updateContainerDtoSchema>>({
     resolver: zodResolver(updateContainerDtoSchema),
   });
@@ -54,7 +56,7 @@ export default function ContainerModal(props: ContainerModal) {
   }, [data]);
 
   async function onSubmit(values: z.infer<typeof updateContainerDtoSchema>) {
-    const response = await fetch(`/api/containers`, {
+    const response = await fetch(withExercise("/api/containers"), {
       method: data ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(values),

@@ -25,6 +25,7 @@ import { useEffect } from "react";
 import { localeDateOptions } from "@/lib/utils";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
+import { useExercise } from "@/components/exercise-provider";
 
 export enum Permission {
   READ,
@@ -40,6 +41,7 @@ type DonationModalProps = {
 
 export default function DonationModal(props: DonationModalProps) {
   const { data, open, onOpenChange, permission } = props;
+  const { withExercise } = useExercise();
 
   const form = useForm<z.infer<typeof updateDonationDtoSchema>>({
     resolver: zodResolver(updateDonationDtoSchema),
@@ -63,7 +65,7 @@ export default function DonationModal(props: DonationModalProps) {
   }, [data]);
 
   async function onSubmit(values: z.infer<typeof updateDonationDtoSchema>) {
-    const response = await fetch("/api/donations", {
+    const response = await fetch(withExercise("/api/donations"), {
       method: data ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(values),

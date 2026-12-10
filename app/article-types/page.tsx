@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import ConfirmModal from "@/components/confirm-modal";
 import { Download, Plus } from "lucide-react";
 import { ArticleTypeDto } from "../api/article-types/dto/article-types.dto";
+import { useExercise } from "@/components/exercise-provider";
+import { downloadResponse } from "@/lib/download";
+import { toast } from "sonner";
 
 enum Modals {
   ARTICLE_TYPES,
@@ -23,31 +26,44 @@ export default function Page() {
   const [modalPermission, setModalPermission] = useState<Permission>(
     Permission.READ,
   );
+  const { withExercise, isReady, selected } = useExercise();
 
   async function retrieveArticleTypes() {
     setIsLoading(true);
-    fetch("/api/article-types")
+    fetch(withExercise("/api/article-types"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
       })
-      .then((res) => res.map((obj: any) => ArticleTypeDto.parse(obj)))
+      .then((res) =>
+        res.map((obj: any) => ArticleTypeDto.parse(obj, obj)),
+      )
       .then((data) => setData(data))
       .catch((err) => console.log(err))
       .finally(() => setIsLoading(false));
   }
 
   async function deleteArticleType(id: string) {
-    fetch(`/api/article-types?id=${id}`, {
+    const response = await fetch(`/api/article-types?id=${id}`, {
       method: "DELETE",
-    }).then(() => {
-      setData((prev) => prev.filter((articleType) => articleType.id !== id));
     });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as
+        | { message?: string }
+        | null;
+      toast.error(
+        body?.message ?? "Impossible de supprimer ce type d'article.",
+      );
+      await retrieveArticleTypes();
+      return;
+    }
+    setData((prev) => prev.filter((articleType) => articleType.id !== id));
   }
 
   useEffect(() => {
+    if (!isReady) return;
     retrieveArticleTypes();
-  }, []);
+  }, [isReady, selected]);
 
   function openModal(modal: Modals, id?: string) {
     const foundSelected =
@@ -66,22 +82,15 @@ export default function Page() {
 
   async function onExport() {
     setIsLoading(true);
-    fetch("/api/article-types/export")
-      .then((res) => {
-        if (res.ok) return res.blob();
-        throw res;
-      })
-      .then((res) => {
-        const url = URL.createObjectURL(res);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "export.xlsx";
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch((err) => console.log(err))
-      .finally(() => setIsLoading(false));
+    try {
+      const response = await fetch(withExercise("/api/article-types/export"));
+      if (!response.ok) throw response;
+      await downloadResponse(response, "types-article.xlsx");
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   function onView(id: string) {

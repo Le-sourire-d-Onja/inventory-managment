@@ -9,25 +9,13 @@ import { Button } from "@/components/ui/button";
 import ConfirmModal from "@/components/confirm-modal";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { useExercise } from "@/components/exercise-provider";
+import { downloadResponse } from "@/lib/download";
 
 enum Modals {
   ASSOCIATION,
   REMOVE,
   NONE,
-}
-
-/**
- * Reads the plain server-provided file name so the per-association export keeps
- * the `association-<nom>-<date>.xlsx` contract instead of a generic
- * "export.xlsx". The server only emits `filename="..."`.
- */
-function filenameFromDisposition(
-  disposition: string | null,
-  fallback: string,
-): string {
-  if (!disposition) return fallback;
-  const plain = /filename="?([^";]+)"?/i.exec(disposition);
-  return plain ? plain[1] : fallback;
 }
 
 export default function Page() {
@@ -39,31 +27,44 @@ export default function Page() {
   const [modalPermission, setModalPermission] = useState<Permission>(
     Permission.READ,
   );
+  const { withExercise, isReady, selected } = useExercise();
 
   async function retrieveAssociations() {
     setIsLoading(true);
-    fetch("/api/associations")
+    fetch(withExercise("/api/associations"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
       })
-      .then((res) => res.map((obj: any) => AssociationDto.parse(obj)))
+      .then((res) =>
+        res.map((obj: any) => AssociationDto.parse(obj, obj.demand_count ?? 0)),
+      )
       .then((data) => setData(data))
       .catch((err) => console.log(err))
       .finally(() => setIsLoading(false));
   }
 
   async function deleteAssociation(id: string) {
-    fetch(`/api/associations?id=${id}`, {
+    const response = await fetch(`/api/associations?id=${id}`, {
       method: "DELETE",
-    }).then(() => {
-      setData((prev) => prev.filter((association) => association.id !== id));
     });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as
+        | { message?: string }
+        | null;
+      toast.error(
+        body?.message ?? "Impossible de supprimer cette association.",
+      );
+      await retrieveAssociations();
+      return;
+    }
+    setData((prev) => prev.filter((association) => association.id !== id));
   }
 
   useEffect(() => {
+    if (!isReady) return;
     retrieveAssociations();
-  }, []);
+  }, [isReady, selected]);
 
   function openModal(modal: Modals, id?: string) {
     const foundSelected =
@@ -82,43 +83,26 @@ export default function Page() {
 
   async function onExport() {
     setIsLoading(true);
-    fetch("/api/associations/export")
-      .then((res) => {
-        if (res.ok) return res.blob();
-        throw res;
-      })
-      .then((res) => {
-        const url = URL.createObjectURL(res);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "export.xlsx";
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch((err) => console.log(err))
-      .finally(() => setIsLoading(false));
+    try {
+      const response = await fetch(withExercise("/api/associations/export"));
+      if (!response.ok) throw response;
+      await downloadResponse(response, "associations.xlsx");
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   async function onExportAssociation(id: string) {
     setExportingId(id);
     try {
-      const res = await fetch(
-        `/api/associations/export?id=${encodeURIComponent(id)}`,
+      const response = await fetch(
+        withExercise(`/api/associations/export?id=${encodeURIComponent(id)}`),
       );
-      if (!res.ok) throw res;
+      if (!response.ok) throw response;
 
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filenameFromDisposition(
-        res.headers.get("Content-Disposition"),
-        `association-${id}.xlsx`,
-      );
-      a.click();
-      URL.revokeObjectURL(url);
+      await downloadResponse(response, `association-${id}.xlsx`);
     } catch (err) {
       console.error(err);
       toast.error("Impossible d'exporter l'association.");

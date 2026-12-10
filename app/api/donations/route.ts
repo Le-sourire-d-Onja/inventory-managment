@@ -2,10 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import DonationsService from "./donations.service";
 import { createDonationDtoSchema } from "./dto/create-donation.dto";
 import { updateDonationDtoSchema } from "./dto/update-donation.entity";
+import ExercisesService from "../exercises/exercises.service";
+import { unknownExerciseResponse } from "../exercises/exercise-http";
 
-export async function GET(_: NextRequest) {
-  const data = await DonationsService.findAll();
-  return NextResponse.json(data);
+
+export async function GET(request: NextRequest) {
+  const label = request.nextUrl.searchParams.get("exercise");
+  try {
+    const exercise = await ExercisesService.resolve(label);
+    const data = await DonationsService.findAll(exercise.id);
+    return NextResponse.json(data);
+  } catch (error) {
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
+    throw error;
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -14,8 +25,17 @@ export async function POST(request: NextRequest) {
   if (!createDonation.success) {
     return NextResponse.json({ message: "Bad request" }, { status: 400 });
   }
-  const donation = await DonationsService.create(createDonation.data);
-  return NextResponse.json(donation);
+  try {
+    const exercise = await ExercisesService.resolve(
+      request.nextUrl.searchParams.get("exercise"),
+    );
+    const donation = await DonationsService.create(createDonation.data, exercise.id);
+    return NextResponse.json(donation);
+  } catch (error) {
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
+    throw error;
+  }
 }
 
 export async function PATCH(request: NextRequest) {

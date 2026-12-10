@@ -5,6 +5,7 @@ import { DemandDto } from "./dto/demand.dto";
 import { UpdateDemandDto } from "./dto/update-demand.entity";
 import ArticleTypesService from "../article-types/article-types.service";
 import ContainersService from "../containers/containers.service";
+import { CrossExerciseError } from "../exercises/exercise.errors";
 import { demandInclude } from "./entity/demand.entity";
 import FilesService from "../files/files.service";
 
@@ -37,6 +38,7 @@ export class ContainerAttachmentError extends Error {
 type ActStateContainer = {
   id: string;
   demand_id: string | null;
+  exercise_id: string;
   containerized_at: Date | null;
   distributed_at: Date | null;
 };
@@ -49,6 +51,7 @@ async function loadActState(ids: string[]): Promise<ActStateContainer[]> {
     select: {
       id: true,
       demand_id: true,
+      exercise_id: true,
       containerized_at: true,
       distributed_at: true,
     },
@@ -56,15 +59,23 @@ async function loadActState(ids: string[]): Promise<ActStateContainer[]> {
 }
 
 /**
- * Refuses a dated Container that is not already attached to `demandId`.
- * Pass `undefined` when the target Demand does not exist yet: every dated
- * Container is then refused, including an orphan one.
+ * Refuses a dated Container that is not already attached to `demandId`, and
+ * any Container that does not belong to the Demand's Exercise.
+ *
+ * Pass `undefined` for `demandId` when the target Demand does not exist yet:
+ * every dated Container is then refused, including an orphan one.
  */
 function assertAttachable(
   containers: ActStateContainer[],
   demandId: string | null | undefined,
+  exerciseId: string,
 ): void {
   for (const container of containers) {
+    if (container.exercise_id !== exerciseId) {
+      throw new CrossExerciseError(
+        "Impossible de rattacher un contenant d'un autre exercice",
+      );
+    }
     const dated = !!container.containerized_at || !!container.distributed_at;
     if (dated && container.demand_id !== demandId) {
       throw new ContainerAttachmentError(container.id);
@@ -80,9 +91,9 @@ export default class DemandsService {
    * @returns The demand entity of the database
    * @throws An error if the container doesn't exists
    */
-  static async findOne(id: string): Promise<DemandDto> {
-    const demand = await prisma.demand.findUnique({
-      where: { id: id },
+  static async findOne(id: string, exerciseId: string): Promise<DemandDto> {
+    const demand = await prisma.demand.findFirst({
+      where: { id: id, exercise_id: exerciseId },
       include: demandInclude,
     });
     if (!demand) throw new Error("Not found");
@@ -94,8 +105,9 @@ export default class DemandsService {
    *
    * @returns All the demand entity of the database
    */
-  static async findAll(): Promise<DemandDto[]> {
+  static async findAll(exerciseId: string): Promise<DemandDto[]> {
     const demands = await prisma.demand.findMany({
+      where: { exercise_id: exerciseId },
       include: demandInclude,
     });
     return Promise.all(demands.map((demand) => DemandDto.parseWithDocumentUrl(demand)));
@@ -108,19 +120,29 @@ export default class DemandsService {
    * @param file Optional file to upload as document
    * @returns The created demand
    */
-  static async create(data: CreateDemandDto, file?: File | null): Promise<DemandDto> {
+  static async create(
+    data: CreateDemandDto,
+    exercise: { id: string; label: string },
+    file?: File | null,
+  ): Promise<DemandDto> {
     const articleTypes = await ArticleTypesService.findAll();
 
     // A dated Container already carries a physical act: it cannot be attached
-    // to a brand new Demand through `linkedContainers`.
+    // to a brand new Demand through `linkedContainers`. Linked Containers must
+    // also belong to the Demand's Exercise.
     if (data.linkedContainers.length > 0) {
       const linked = await loadActState(
         data.linkedContainers.map((container) => container.id),
       );
-      assertAttachable(linked, undefined);
+      assertAttachable(linked, undefined, exercise.id);
     }
 
-    let nextContainerNumber = await ContainersService.findNextContainerNumber();
+
+    const newContainerIDs = await ContainersService.nextContainerIDs(
+      exercise,
+      data.containers.length,
+    );
+
 
     let documentKey: string | undefined;
     if (file && file.size > 0) {
@@ -132,17 +154,19 @@ export default class DemandsService {
 
     const demand = await prisma.demand.create({
       data: {
-        association_id: data.association_id,
+        association: { connect: { id: data.association_id } },
+        exercise: { connect: { id: exercise.id } },
         document: documentKey,
         containers: {
-          create: data.containers.map((container) => {
+          create: data.containers.map((container, index) => {
             const [weight, volume, value] = ContainersService.findContainerWeightVolumeAndValue(articleTypes, container.contents);
             return {
-              id: ContainersService.formatContainerID(nextContainerNumber++),
+              id: newContainerIDs[index],
               weight: weight ?? 0,
               volume: volume ?? 0,
               value: value ?? 0,
               packaging: container.packaging,
+              exercise: { connect: { id: exercise.id } },
               contents: {
                 create: container.contents.map((content) => ({
                   type: {
@@ -173,6 +197,18 @@ export default class DemandsService {
     if (!data.id) throw new Error("Demand id is required");
 
     const demandId = data.id;
+
+    // A Demand's Exercise never changes. New Containers inherit it and every
+    // attachment is checked against it, regardless of what the caller sends.
+    const existingDemand = await prisma.demand.findUnique({
+      where: { id: demandId },
+      select: {
+        document: true,
+        exercise: { select: { id: true, label: true } },
+      },
+    });
+    if (!existingDemand) throw new Error("Not found");
+    const exercise = existingDemand.exercise;
 
     const articleTypes = await ArticleTypesService.findAll();
 
@@ -210,13 +246,13 @@ export default class DemandsService {
     const existingById = new Map(existingIncoming.map((container) => [container.id, container]));
 
     // Incoming Containers that already exist may only stay on (or join) this
-    // Demand when they are not dated. Re-sending an already attached dated
-    // Container is a no-op and stays accepted.
-    assertAttachable(existingIncoming, demandId);
+    // Demand when they are not dated and belong to its Exercise. Re-sending an
+    // already attached dated Container is a no-op and stays accepted.
+    assertAttachable(existingIncoming, demandId, exercise.id);
 
     if (linkedIds.length > 0) {
       const linked = await loadActState(linkedIds);
-      assertAttachable(linked, demandId);
+      assertAttachable(linked, demandId, exercise.id);
     }
 
     const toDetach = currentContainers.filter(
@@ -232,26 +268,21 @@ export default class DemandsService {
     // Stock availability is never checked: attributing a Container consumes
     // the stock, and the field is allowed to over-allocate (a genuine shortage
     // surfaces as a negative stock figure, not as a refused save).
-    let nextContainerNumber = await ContainersService.findNextContainerNumber();
+    const newContainerIDs = await ContainersService.nextContainerIDs(
+      exercise,
+      incoming.filter((container) => !container.id).length,
+    );
 
     let documentKey: string | null | undefined;
     let oldDocumentKey: string | undefined;
     if (file && file.size > 0) {
-      const existingDemand = await prisma.demand.findUnique({
-        where: { id: demandId },
-        select: { document: true },
-      });
-      oldDocumentKey = existingDemand?.document ?? undefined;
+      oldDocumentKey = existingDemand.document ?? undefined;
       const bucket = process.env.S3_BUCKET;
       if (bucket) {
         documentKey = await FilesService.upload(file, bucket);
       }
     } else if (data.document !== undefined) {
-      const existingDemand = await prisma.demand.findUnique({
-        where: { id: demandId },
-        select: { document: true },
-      });
-      if (data.document === null && existingDemand?.document) {
+      if (data.document === null && existingDemand.document) {
         oldDocumentKey = existingDemand.document;
       }
       documentKey = data.document;
@@ -267,6 +298,7 @@ export default class DemandsService {
         });
       }
 
+      let nextNewContainerID = 0;
       for (const container of incoming) {
         const [weight, volume, value] = ContainersService.findContainerWeightVolumeAndValue(
           articleTypes,
@@ -318,12 +350,13 @@ export default class DemandsService {
         } else {
           await tx.container.create({
             data: {
-              id: container.id ?? ContainersService.formatContainerID(nextContainerNumber++),
+              id: container.id ?? newContainerIDs[nextNewContainerID++],
               weight: weight ?? 0,
               volume: volume ?? 0,
               value: value ?? 0,
               packaging: container.packaging ?? PackagingType.NONE,
-              demand_id: demandId,
+              demand: { connect: { id: demandId } },
+              exercise: { connect: { id: exercise.id } },
               contents: {
                 create: (container.contents ?? []).map((content) => ({
                   type: {

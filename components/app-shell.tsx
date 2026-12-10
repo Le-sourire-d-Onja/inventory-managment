@@ -1,6 +1,7 @@
 "use client";
 
 import AppSidebar from "@/components/app-sidebar";
+import { ExerciseProvider } from "@/components/exercise-provider";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { MoonLoader } from "react-spinners";
 import { Suspense } from "react";
@@ -16,12 +17,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <SidebarProvider>
-      <AppSidebar />
       <Suspense fallback={<MoonLoader />}>
-        <main className="flex flex-col gap-2 w-full p-8">
-          <SidebarTrigger className="initial" />
-          {children}
-        </main>
+        <ExerciseProvider>
+          <AppSidebar />
+          <main className="flex flex-col gap-2 w-full p-8">
+            <SidebarTrigger className="initial" />
+            {children}
+          </main>
+        </ExerciseProvider>
       </Suspense>
     </SidebarProvider>
   );

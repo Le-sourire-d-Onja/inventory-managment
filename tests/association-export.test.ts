@@ -67,13 +67,6 @@ function expectFittedWidths(sheet: Worksheet): void {
   }
 }
 
-function todayStamp(): string {
-  const now = new Date();
-  return `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(
-    now.getDate(),
-  ).padStart(2, "0")}`;
-}
-
 async function seedAssociationWithDemands() {
   const riz = await createArticleType({
     name: "Riz",
@@ -257,13 +250,13 @@ describe("GET /api/associations/export", () => {
     expect(description.height).toBe(2 * 15);
   });
 
-  it("names the file after the transliterated association and today's date", async () => {
+  it("names the file after the transliterated association and the exercise", async () => {
     const { association } = await seedAssociationWithDemands();
 
     const response = await exportRequest(association.id);
 
     expect(response.headers.get("Content-Disposition") ?? "").toContain(
-      `association-ecole-saint-oeuvre-${todayStamp()}.xlsx`,
+      "association-ecole-saint-oeuvre-2026.xlsx",
     );
   });
 
@@ -273,7 +266,7 @@ describe("GET /api/associations/export", () => {
     const response = await exportRequest(association.id);
 
     expect(response.headers.get("Content-Disposition") ?? "").toContain(
-      `association-${association.id}-${todayStamp()}.xlsx`,
+      `association-${association.id}-2026.xlsx`,
     );
   });
 

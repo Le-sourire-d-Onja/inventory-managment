@@ -9,10 +9,6 @@ import {
   AssociationExportEntity,
 } from "../entity/association.entity";
 
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
 function sum(
   values: { weight: number; volume: number; value: number }[],
 ): [number, number, number] {
@@ -60,12 +56,11 @@ export class AssociationExportDto {
     return this.demands.flatMap((demand) => demand.containers);
   }
 
-  /** Nom de fichier `association-<nom-ascii>-<aaaammjj>.xlsx`, replié sur l'id. */
-  static fileName(association: AssociationDto, date = new Date()): string {
+  /** Nom de fichier `association-<nom-ascii>-<exercice>.xlsx`, replié sur l'id. */
+  static fileName(association: AssociationDto, exerciseLabel: string): string {
     const name =
       AssociationExportDto.asciiSlug(association.name) || association.id;
-    const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
-    return `association-${name}-${stamp}.xlsx`;
+    return `association-${name}-${exerciseLabel}.xlsx`;
   }
 
   static asciiSlug(value: string): string {

@@ -6,6 +6,7 @@ import QRCode from 'qrcode'; // pour générer le QR code
 export type LabelInfos = {
   demand_id: string,
   container_id: string,
+  exercise?: string,
   associationName: string,
   contents: {
     name: string,
@@ -25,7 +26,10 @@ export async function generatePdf(pdfInfos: LabelInfos[]): Promise<string> {
   const labelHeight = 842 / 2;
 
   for (let i = 0; i < pdfInfos.length; i++) {
-    const qrDataUrl = await QRCode.toDataURL(`https://192.168.1.44:3000/demands?selected-data-id=${pdfInfos[i].demand_id}`);
+    const exerciseParam = pdfInfos[i].exercise
+      ? `&exercise=${pdfInfos[i].exercise}`
+      : "";
+    const qrDataUrl = await QRCode.toDataURL(`https://192.168.1.44:3000/demands?selected-data-id=${pdfInfos[i].demand_id}${exerciseParam}`);
     const qrImageBytes = Uint8Array.from(atob(qrDataUrl.split(",")[1]), c => c.charCodeAt(0));
     const qrImage = await pdfDoc.embedPng(qrImageBytes);
     const qrSize = 60;

@@ -12,8 +12,9 @@ export default class DonationsService {
    *
    * @returns All the donation entity of the database
    */
-  static async findAll(): Promise<DonationDto[]> {
+  static async findAll(exerciseId: string): Promise<DonationDto[]> {
     const donations = await prisma.donation.findMany({
+      where: { exercise_id: exerciseId },
       include: donationInclude
     });
     return donations.map((donation) => DonationDto.parse(
@@ -27,10 +28,11 @@ export default class DonationsService {
    * @param data The entity to create the donation
    * @returns The created donation
    */
-  static async create(data: CreateDonationDto): Promise<DonationDto> {
+  static async create(data: CreateDonationDto, exerciseId: string): Promise<DonationDto> {
     const donation = await prisma.donation.create({
       data: {
         description: data.description,
+        exercise: { connect: { id: exerciseId } },
         articles: {
           create: data.articles.map((article) => {
             return {

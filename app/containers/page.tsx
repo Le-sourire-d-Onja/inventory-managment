@@ -1,5 +1,7 @@
 "use client";
 
+import { useExercise } from "@/components/exercise-provider";
+
 import { DataTable } from "@/components/data-table";
 import { useEffect, useState } from "react";
 import { columns } from "./columns";
@@ -13,6 +15,7 @@ import { formatDateTime } from "@/lib/dates";
 import { ContainerDto } from "../api/containers/dto/container.dto";
 import { articleTypeFilterOptions } from "./filters";
 import { toast } from "sonner";
+import { downloadResponse } from "@/lib/download";
 
 enum Modals {
   CONTAINER,
@@ -112,10 +115,12 @@ export default function Page() {
   const [selectedDataID, setSelectedDataID] = useStateParam("selected-data-id");
   const selectedData = data.find((container) => container.id === selectedDataID) ?? null;
   const [modalPermission, setModalPermission] = useState<Permission>(Permission.READ);
+  const { withExercise, isReady, selected } = useExercise();
 
   useEffect(() => {
+    if (!isReady) return;
     retrieveData();
-  }, []);
+  }, [isReady, selected]);
 
   useEffect(() => {
     if (!selectedDataID || opennedModal !== Modals.NONE) return;
@@ -124,7 +129,7 @@ export default function Page() {
 
   async function retrieveContainers() {
     setIsLoading(true);
-    fetch("/api/containers?scope=all")
+    fetch(withExercise("/api/containers?scope=all"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
@@ -136,7 +141,7 @@ export default function Page() {
 
   async function retrieveStocks() {
     setIsLoading(true);
-    fetch("/api/stocks")
+    fetch(withExercise("/api/stocks"))
       .then((res) => {
         if (res.ok) return res.json();
         throw res;
@@ -168,7 +173,7 @@ export default function Page() {
     const containerId = selectedData.id;
     setIsTransitioning(true);
     try {
-      const response = await fetch("/api/containers", {
+      const response = await fetch(withExercise("/api/containers"), {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id: containerId, action: transitionAction }),
@@ -223,22 +228,15 @@ export default function Page() {
 
   async function onExport() {
     setIsLoading(true);
-    fetch("/api/containers/export")
-      .then((res) => {
-        if (res.ok) return res.blob();
-        throw res;
-      })
-      .then((res) => {
-        const url = URL.createObjectURL(res);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "export.xlsx";
-        a.click();
-        URL.revokeObjectURL(url);
-      })
-      .catch((err) => console.log(err))
-      .finally(() => setIsLoading(false));
+    try {
+      const response = await fetch(withExercise("/api/containers/export"));
+      if (!response.ok) throw response;
+      await downloadResponse(response, "contenants.xlsx");
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   function onView(id: string) {

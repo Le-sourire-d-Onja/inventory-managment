@@ -7,20 +7,32 @@ import ContainersService, {
 import { createContainerDtoSchema } from "./dto/create-container.dto";
 import { updateContainerDtoSchema } from "./dto/update-container.dto";
 import { containerActionDtoSchema } from "./dto/container-action.dto";
+import ExercisesService from "../exercises/exercises.service";
+import { unknownExerciseResponse } from "../exercises/exercise-http";
+import {
+  CrossExerciseError,
+} from "../exercises/exercise.errors";
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const id = searchParams.get('id');
   let data;
-  if (id) {
-    try {
-      data = await ContainersService.findOne(id);
-    } catch {
-      return NextResponse.json({ message: "Not found" }, { status: 404 })
+  try {
+    const exercise = await ExercisesService.resolve(searchParams.get("exercise"));
+    if (id) {
+      try {
+        data = await ContainersService.findOne(id, exercise.id);
+      } catch {
+        return NextResponse.json({ message: "Not found" }, { status: 404 })
+      }
+    } else {
+      const scope = searchParams.get("scope") === "all" ? "all" : "free";
+      data = await ContainersService.findByScope(scope, exercise.id);
     }
-  } else {
-    const scope = searchParams.get("scope") === "all" ? "all" : "free";
-    data = await ContainersService.findByScope(scope);
+  } catch (error) {
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
+    throw error;
   }
   return NextResponse.json(data);
 }
@@ -31,8 +43,17 @@ export async function POST(request: NextRequest) {
   if (!createContainer.success) {
     return NextResponse.json({ message: "Bad request" }, { status: 400 });
   }
-  const container = await ContainersService.create(createContainer.data);
-  return NextResponse.json(container);
+  try {
+    const exercise = await ExercisesService.resolve(
+      request.nextUrl.searchParams.get("exercise"),
+    );
+    const container = await ContainersService.create(createContainer.data, exercise);
+    return NextResponse.json(container);
+  } catch (error) {
+    const exerciseError = unknownExerciseResponse(error);
+    if (exerciseError) return exerciseError;
+    throw error;
+  }
 }
 
 export async function PATCH(request: NextRequest) {
@@ -65,7 +86,7 @@ export async function PATCH(request: NextRequest) {
     const container = await ContainersService.update(updateContainer.data);
     return NextResponse.json(container);
   } catch (err) {
-    if (err instanceof ContainerUpdateError) {
+    if (err instanceof ContainerUpdateError || err instanceof CrossExerciseError) {
       return NextResponse.json({ message: err.message }, { status: 409 });
     }
     if (err instanceof Error && err.message === "Not found") {

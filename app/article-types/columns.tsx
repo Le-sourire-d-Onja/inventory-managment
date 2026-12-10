@@ -16,7 +16,7 @@ export const columns = (
   },
   {
     accessorKey: "weight",
-    header: "Poids",
+    header: "Poids unitaire",
     cell: (props) => {
       const row = props.row.original;
       return <> {formatWeight(row.weight)} kg </>;
@@ -24,7 +24,7 @@ export const columns = (
   },
   {
     accessorKey: "volume",
-    header: "Volume",
+    header: "Volume unitaire",
     cell: (props) => {
       const row = props.row.original;
       return <> {formatVolume(row.volume)} m³ </>;
@@ -32,10 +32,26 @@ export const columns = (
   },
   {
     accessorKey: "value",
-    header: "Valeur",
+    header: "Valeur unitaire",
     cell: (props) => {
       const row = props.row.original;
       return <> {formatEuro(row.value)} </>;
+    },
+  },
+  {
+    accessorKey: "quantity",
+    header: "Quantité en stock",
+    cell: (props) => {
+      const row = props.row.original;
+      return <> {formatWeight(row.quantity ?? 0)} </>;
+    },
+  },
+  {
+    accessorKey: "total_value",
+    header: "Valeur du stock",
+    cell: (props) => {
+      const row = props.row.original;
+      return <> {formatEuro(row.total_value ?? 0)} </>;
     },
   },
   {
